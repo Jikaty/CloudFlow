@@ -1,0 +1,22 @@
+node_modules/
+app/
+*.log
+*.sqlite*
+*.exe
+*.zip
+.env*
+*.pem
+*.key
+# Local development scratch files
+automation.txt
+panel.txt
+playback.txt
+queue.txt
+edit.mjs
+nav-change.cjs
+player-edit.cjs
+ui-edit.cjs
+upgrade.cjs
+step.cjs
+debug.test.mjs
+diagnostic.cjs

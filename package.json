@@ -1,0 +1,32 @@
+{
+  "name": "cloudflow",
+  "version": "0.12.0",
+  "description": "CloudFlow для Windows",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true,
+  "scripts": {
+    "test": "node --test core.test.mjs authorize.test.mjs library.test.mjs liked-page.test.mjs transfer.test.mjs catalog.test.mjs",
+    "build": "node build.cjs",
+    "start": "..\\runtime\\electron.exe app"
+  },
+  "keywords": [],
+  "author": "Jikaty",
+  "type": "commonjs",
+  "dependencies": {
+    "@fontsource-variable/manrope": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^0.545.0",
+    "music-metadata": "^13.11.0",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@electron/asar": "^4.3.4",
+    "linkedom": "^0.18.15",
+    "pe-library": "^2.0.3",
+    "png-to-ico": "^3.0.2",
+    "resedit": "^3.1.1",
+    "sharp": "^0.35.6"
+  }
+}
