@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import {dialog} from 'electron'
 
-export function folders({route,win,read,save,files,parse,exts}){
+export function folders({storage,route,win,read,save,files,parse,exts}){
  let roots=read('roots',[]), stamps=new Map(read('stamps',[])),excluded=new Set(read('excluded',[]))
  const remember=()=>{save('roots',roots);save('stamps',[...stamps]);save('excluded',[...excluded])}
  const key=f=>path.resolve(f).toLowerCase()
@@ -20,6 +20,7 @@ export function folders({route,win,read,save,files,parse,exts}){
    try{
     const candidates=new Set(),failed=[],missing=[]
     async function walk(dir){
+      if(storage.inside(dir)||key(dir)===key(storage.dir))return
       let entries
       try{entries=await fs.readdir(dir,{withFileTypes:true})}catch{failed.push(dir);return}
       for(const entry of entries){
@@ -45,7 +46,8 @@ export function folders({route,win,read,save,files,parse,exts}){
     }))
     let rows=changed.length?await parse(changed):[]
     if(changed.length)remember()
-    return {rows,missing,failed,checked:[...known.values()]}
+    const copies=await storage.list(),available=new Set(copies)
+    return {rows,copies,missing:missing.filter(id=>!available.has(id)),failed,checked:[...known.values()]}
    }finally{busy=false}
  })
  return {

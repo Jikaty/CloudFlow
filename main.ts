@@ -8,9 +8,10 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {networkInterfaces} from 'node:os'
 import {proxy,collect,links} from './core.mjs'
+import {copies} from './copies'
 import {folders} from './folders'
 import {account} from './account'
-let watcher,offline=false,win,db,ses,files=new Map()
+let storage,watcher,offline=false,win,db,ses,files=new Map()
 app.setName('CloudFlow')
 protocol.registerSchemesAsPrivileged([{scheme:'flow',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,corsEnabled:true}}])
 const read=(key,def)=>JSON.parse(db.prepare('SELECT value FROM kv WHERE key=?').get(key)?.value||'null')??def
@@ -58,6 +59,7 @@ async function importFiles(kind){
 async function parseFiles(paths,strict=false){
  let rows=[],{parseFile}=await import('./metadata.mjs'),index=new Map([...files].map(([id,f])=>[f.toLowerCase(),id]))
  for(let f of paths){
+  if(storage.inside(f))continue
   if(!exts.includes(path.extname(f).slice(1).toLowerCase()))continue
   let id=index.get(f.toLowerCase())||randomUUID(),meta
   try{meta=await parseFile(f)}catch{}
@@ -103,7 +105,7 @@ else app.whenReady().then(async()=>{
    return row?new Response(row.value,{headers:{'Content-Type':'image/jpeg'}}):new Response(null,{status:204})
   }
   if(u.hostname==='home'&&f.startsWith('audio/')&&files.has(f.slice(6))){
-    let file=files.get(f.slice(6))
+    let file=await storage.resolve(f.slice(6))
     return net.fetch(pathToFileURL(file).href,{headers:req.headers})
   }
   if(!(u.hostname==='home'&&/^(index\.html|ui\.(js|css)|manrope-[\w-]+\.woff2|icon\.png)$/.test(f)||u.hostname==='bridge'&&/^widget\.(html|js)$/.test(f)))return new Response('',{status:404})
@@ -113,7 +115,8 @@ else app.whenReady().then(async()=>{
  win.removeMenu()
  win.webContents.setWindowOpenHandler(({url})=>{if(/^https:\/\/(www\.)?soundcloud\.com\//.test(url))shell.openExternal(url);return {action:'deny'}})
  win.webContents.on('will-navigate',e=>e.preventDefault())
- watcher=folders({route,win,read,save,files,parse:parseFiles,exts})
+ storage=copies({route,files})
+ watcher=folders({storage,route,win,read,save,files,parse:parseFiles,exts})
  const fileIds=s=>new Set(s.tracks.map(t=>t.localId||(!t.url?t.id:null)).filter(Boolean))
  let prior=fileIds(read('state',{tracks:[]}))
  route('read',()=>({state:{...read('state',{}),pos:read('pos',0)},settings}))

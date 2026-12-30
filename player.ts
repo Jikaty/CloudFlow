@@ -3,7 +3,7 @@ import {importBatch} from './liked-page.mjs'
 import {mix,links} from './core.mjs'
 export const api=window.flow
 export let s={playlists:[],offline:false,autoSync:true,twoWay:false,remote:[],tracks:[],queue:[],index:0,volume:65,mode:'random',history:{},pos:0,likes:[]}
-export let view={roots:[],account:{},page:'Главная',query:'',dialog:'',notice:'',busy:false,playing:false,loaded:false,duration:0,serial:0,error:'',settings:{},widget:'',repeat:false}
+export let view={copies:new Set(),copying:false,roots:[],account:{},page:'Главная',query:'',dialog:'',notice:'',busy:false,playing:false,loaded:false,duration:0,serial:0,error:'',settings:{},widget:'',repeat:false}
 export let map=new Map()
 export const cur=()=>map.get(s.queue[s.index])
 const audio=new Audio()
@@ -16,6 +16,7 @@ export function update(props={}){
 export function save(props={}){
  Object.assign(s,props)
  if(props.tracks)map=new Map(s.tracks.map(t=>[t.id,t]))
+ if((props.likes||props.tracks||props.autoCopies)&&s.autoCopies)scheduleCopies()
  api.save(s).catch(e=>note('Не удалось сохранить библиотеку'))
  update()
 }
@@ -59,6 +60,7 @@ export async function init(){
    }
  })
  await scan()
+ if(s.autoCopies)scheduleCopies()
  refreshLikes()
  setInterval(()=>refreshLikes(),INTERVAL)
  setInterval(()=>{if(view.roots.length||s.tracks.some(t=>disk(t)||t.missing))scan()},12000)
@@ -113,6 +115,7 @@ export async function scan(){
  try{
    const res=await api.scan()
    if(!res)return
+   if(res.copies)update({copies:new Set(res.copies)})
    const missing=new Set(res.missing),checked=new Set(res.checked)
    const dirty=s.tracks.some(t=>checked.has(t.localId||t.id)&&!!t.missing!==missing.has(t.localId||t.id))
    if(dirty||res.rows.length){
@@ -122,6 +125,42 @@ export async function scan(){
    update({folderStatus:res.failed.length?'Недоступно папок: '+res.failed.length:'Проверено в '+new Date().toLocaleTimeString('ru')})
  }catch{update({folderStatus:'Ошибка проверки папок'})}
  finally{scanning=false}
+}
+let copying=false,again=false,abort=false,debounce
+function scheduleCopies(){
+ clearTimeout(debounce)
+ debounce=setTimeout(()=>{if(s.autoCopies)copyLikes()},600)
+}
+export function stopCopies(){
+ abort=true;again=false;save({autoCopies:false})
+}
+export async function copyLikes(){
+ if(copying){again=true;return}
+ copying=true;abort=false
+ const failed=new Set()
+ let error=''
+ update({copying:true,copyError:''})
+ try{
+   do{
+     again=false
+     const ids=s.likes.map(id=>disk(map.get(id))).filter(Boolean)
+     for(const id of ids){
+       if(abort)break
+       if(view.copies.has(id)||failed.has(id))continue
+       try{
+         await api.copyLiked(id)
+         update({copies:new Set([...view.copies,id])})
+       }catch(e){
+         failed.add(id)
+         error=e.message.includes('Недостаточно места')?'Недостаточно места на диске':'Не удалось скопировать файлов: '+failed.size
+         if(error.startsWith('Недостаточно')){stopCopies();break}
+       }
+     }
+   }while(again&&!abort)
+ }finally{
+   copying=false
+   update({copyError:error,copying:false})
+ }
 }
 export async function folder(action,root){
  const roots=await api.roots(action,root)

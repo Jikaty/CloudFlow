@@ -2,7 +2,7 @@ import {ListPlus,Download} from 'lucide-react'
 import {nextTrack} from './player'
 import {disk} from './library.mjs'
 import {WifiOff,HardDrive,FileX} from 'lucide-react'
-import {scan,folder,refreshLikes,switchOffline,offline} from './player'
+import {copyLikes,stopCopies,scan,folder,refreshLikes,switchOffline,offline} from './player'
 import React,{useEffect,useState,useSyncExternalStore,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Home,LibraryBig,Heart,History,ListMusic,Settings2,Search,Plus,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat1,Volume2,VolumeX,Music2,Cloud,Folder,FolderPlus,FileAudio,ChevronRight,ChevronUp,ChevronDown,X,ExternalLink,Trash2,SlidersHorizontal,Link,FileUp,AudioLines,Globe,Check,ArrowUpRight,Disc3} from 'lucide-react'
@@ -155,21 +155,43 @@ function Transfer(){
  <div aria-live="polite">{v.transferText||(s.webImportedAt?'Лайки сохранены. Настройки фоновой проверки — в разделе «Настройки».':'Войди один раз в SoundCloud. Во время переноса окно сайта можно закрыть.')}</div>
  </section>
 }
+function OfflineLikes({all,filter,setFilter}){
+ const local=all.filter(t=>disk(t))
+ const saved=local.filter(t=>v.copies.has(disk(t))).length
+ const need=all.length-local.length
+ return <section className="copies">
+   <div className="flex"><b>Копии на ПК · {saved} из {all.length}</b>
+    <button className="pill" aria-pressed={filter} onClick={()=>setFilter(!filter)}>{filter?'Показать все':'Без файла · '+need}</button>
+    <Btn i={Folder} tip="Открыть папку копий" fn={()=>task(()=>api.copyFolder())}/>
+   </div>
+   <progress max={all.length||1} value={saved}/>
+   <p>Копируем аудио из твоих папок в CloudFlow. Можно отключить внешний диск после копирования. Файлы занимают место на ПК и остаются после снятия лайка.</p>
+   <div className="flex">
+     <button className="pill" onClick={()=>task(()=>folder('add'))}><FolderPlus size={16}/>Подключить папку</button>
+     {v.copying?<button className="yellow" onClick={stopCopies}>Остановить</button>:<button className="yellow" disabled={saved===local.length} onClick={()=>copyLikes()}>Скопировать доступные · {local.length-saved}</button>}
+     <label><input type="checkbox" checked={!!s.autoCopies} onChange={()=>s.autoCopies?stopCopies():save({autoCopies:true})}/> Автокопирование лайков</label>
+   </div>
+   {v.copyError&&<p role="alert">{v.copyError}</p>}
+ </section>
+}
 function Library(){
  let page=v.query?'Поиск':v.page,i=names.indexOf(page),queue=i===4
  let rows=React.useMemo(()=>queue?s.queue.slice(s.index).map(id=>map.get(id)):i===3?historyRows():i===2?s.likes.map(id=>map.get(id)):s.tracks.filter(t=>i===5?t.url:i===6?disk(t):(t.artist+' '+t.title).toLowerCase().includes(v.query.toLowerCase())),[i,v.query,s.queue,s.index,s.history,s.likes,s.tracks,v.playing])
  React.useLayoutEffect(()=>{if(v.query)document.querySelector('article').scrollTop=0},[v.query])
+ const [missingOnly,setMissingOnly]=useState(false)
+ const all=rows
+ if(i===2&&missingOnly)rows=rows.filter(t=>!disk(t))
  const library=[1,2,5,6].includes(i)
  const counts=React.useMemo(()=>[0,s.tracks.length,s.likes.length,0,0,s.tracks.filter(t=>t.url).length,s.tracks.filter(disk).length],[s.tracks,s.likes])
  return <><h1>{library?names[1]:page} <span>{rows.length}</span></h1>
  {library&&<div className="filters">{[1,2,5,6].map(k=><button key={k} aria-pressed={i===k} onClick={()=>go(names[k])}>{k===1?'Все':names[k]}<span>{counts[k]}</span></button>)}</div>}
  {i===3&&!rows.length&&s.tracks.length>0&&<button className="yellow" onClick={()=>start()}><Play size={16}/>Запустить микс</button>}
  {queue&&rows.length>0&&<p className="queueLabel">Сейчас играет · Далее {rows.length-1}</p>}
- {i===2&&<Transfer/>}
+ {i===2&&<><Transfer/><OfflineLikes all={all} filter={missingOnly} setFilter={setMissingOnly}/></>}
  {i===5&&<button className="pill" onClick={()=>open('SoundCloud')}><Cloud size={18}/>Аккаунт и импорт</button>}<div className="flex">{i===6&&<button className="pill" onClick={()=>task(()=>folder('add'))}><FolderPlus size={16}/>Следить за папкой</button>}{rows.length>(queue?2:0)&&<button className="yellow" onClick={()=>queue?reshuffle():start(rows)}><Shuffle size={18}/>{queue?'Перемешать оставшиеся':'Перемешать'}</button>}
  {!queue&&i!==3&&<button className="pill" onClick={addDialog}><Plus size={18}/>Добавить музыку</button>}
  {i===3&&!s.tracks.length&&<button className="yellow" onClick={addDialog}><Plus size={18}/>Добавить музыку</button>}</div>
- {rows.length?<Rows key={page+v.query} rows={rows} queue={queue}/>:<div className="empty"><Disc3 size={55}/><h3>{v.query?'Ничего не найдено':i===2?'Нажми на сердечко рядом с треком':queue?'Запусти микс, чтобы создать очередь':i===3?'История пока пуста':'Здесь пока нет музыки'}</h3></div>}</>
+ {rows.length?<Rows key={page+v.query} rows={rows} queue={queue}/>:<div className="empty"><Disc3 size={55}/><h3>{v.query?'Ничего не найдено':i===2&&missingOnly?'Нет лайков без файла':i===2?'Нажми на сердечко рядом с треком':queue?'Запусти микс, чтобы создать очередь':i===3?'История пока пуста':'Здесь пока нет музыки'}</h3></div>}</>
 }
 function StoragePanel(){
  const connected=v.account?.connected&&v.account?.configured
@@ -209,7 +231,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.8.0 · Windows x64</p></div>
+ <p>CloudFlow 0.9.0 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
