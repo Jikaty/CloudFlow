@@ -70,13 +70,17 @@ export async function init(){
  refreshLikes()
  setInterval(()=>refreshLikes(),INTERVAL)
  setInterval(()=>{if(view.roots.length||s.tracks.some(t=>disk(t)||t.missing))scan()},12000)
- window.addEventListener('offline',()=>{if(view.widget){let resume=view.playing;stop();if(resume)move(1)}update()})
+ window.addEventListener('offline',()=>{stopLikedDownloads();if(view.widget){let resume=view.playing;stop();if(resume)move(1)}update()})
  window.addEventListener('online',()=>{update();refreshLikes()})
  api.savedAudio?.(linkAudio)
  api.downloadProgress?.(job=>{
   if(!job?.url)return
   const prev=view.downloads[job.url]
   update({downloads:{...view.downloads,[job.url]:job}})
+  if(view.batch?.current===job.url){
+   if(['error','done','cancelled'].includes(job.state))finishLikedDownload(view.batch,job)
+   return
+  }
   if(job.state==='error'&&prev?.state!==job.state)note('Не удалось скачать: '+(job.message||'ошибка'))
   if(job.state==='cancelled'&&prev?.state!==job.state)note('Скачивание отменено')
  })
@@ -111,13 +115,63 @@ function linkAudio({url,row}){
  try{
    save(mergeLibrary(s,[],null,{url,row}))
    if(view.download===url&&view.dialog==='Сохранить офлайн')update({dialog:''})
-   note('Доступно офлайн · '+map.get(url).title)
+   if(view.batch?.current!==url)note('Доступно офлайн · '+map.get(url).title)
  }catch(e){note(e.message)}
 }
 export const chooseAudio=url=>task(async()=>{
  const rows=await api.import('single')
  if(rows?.length)linkAudio({url,row:rows[0]})
 })
+function pendingLike(url){
+ const t=map.get(url),state=view.downloads[url]?.state
+ return t?.url&&!disk(t)&&(!state||['done','error','cancelled'].includes(state))
+}
+export function likedDownloads(){
+ return [...new Set(s.likes.filter(pendingLike))]
+}
+export function downloadLikes(){
+ if(view.batch||offline())return
+ const urls=likedDownloads()
+ if(!urls.length)return
+ const batch={urls,index:0,current:'',saved:0,errors:0,stopping:false}
+ update({batch})
+ advanceLikedDownloads(batch)
+}
+export function stopLikedDownloads(){
+ const batch=view.batch
+ if(!batch||batch.stopping)return
+ batch.stopping=true
+ update()
+ if(batch.current)cancelDownload(batch.current)
+}
+function advanceLikedDownloads(batch){
+ while(!batch.stopping&&!offline()&&batch.index<batch.urls.length){
+  const url=batch.urls[batch.index++]
+  if(!pendingLike(url)||!s.likes.includes(url))continue
+  batch.current=url
+  update()
+  api.download(url).catch(e=>{
+   if(view.batch===batch&&batch.current===url)finishLikedDownload(batch,{state:'error',message:e.message,fatal:true})
+  })
+  return
+ }
+ update({batch:null})
+ const prefix=batch.stopping||offline()?'Остановлено · ':''
+ note(prefix+'Скачано: '+batch.saved+(batch.errors?' · Ошибок: '+batch.errors:'')+(batch.reason?' · '+batch.reason:''))
+}
+function finishLikedDownload(batch,job){
+ if(job.state==='done'&&disk(map.get(batch.current)))batch.saved++
+ else if(job.state==='cancelled')batch.stopping=true
+ else{
+  batch.errors++
+  if(job.fatal||/ограничил запросы|Нет связи|скачать yt-dlp|запустить yt-dlp|ENOSPC|EACCES|EPERM|429/i.test(job.message)){
+   batch.reason=job.message
+   batch.stopping=true
+  }
+ }
+ batch.current=''
+ advanceLikedDownloads(batch)
+}
 export const startDownload=url=>task(()=>api.download(url))
 export const cancelDownload=url=>{api.downloadCancel(url).catch(()=>{})}
 export const chooseDownloadDir=()=>task(async()=>{const dir=await api.downloadDir('choose');update({downloadDir:dir})})
@@ -185,7 +239,7 @@ export async function folder(action,root){
 }
 export async function switchOffline(value){
  const resume=value&&view.widget&&view.playing
- if(value){cancelChecks();if(view.widget)stop()}
+ if(value){stopLikedDownloads();cancelChecks();if(view.widget)stop()}
  await api.offline(value)
  save({offline:value})
  if(resume){if(disk(cur()))play(s.index,s.pos);else move(1)}

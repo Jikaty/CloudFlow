@@ -5,7 +5,7 @@ import {ListPlus,Download,Ellipsis} from 'lucide-react'
 import {nextTrack} from './player'
 import {disk} from './library.mjs'
 import {WifiOff,HardDrive,FileX} from 'lucide-react'
-import {copyLikes,stopCopies,scan,folder,refreshLikes,switchOffline,offline,startDownload,cancelDownload,chooseDownloadDir} from './player'
+import {likedDownloads,downloadLikes,stopLikedDownloads,copyLikes,stopCopies,scan,folder,refreshLikes,switchOffline,offline,startDownload,cancelDownload,chooseDownloadDir} from './player'
 import React,{useEffect,useState,useSyncExternalStore,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Home,LibraryBig,Heart,History,ListMusic,Settings2,Search,Plus,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat1,Volume2,VolumeX,Music2,Cloud,Folder,FolderPlus,FileAudio,ChevronRight,ChevronUp,ChevronDown,X,ExternalLink,Trash2,SlidersHorizontal,Link,FileUp,AudioLines,Globe,Check,Disc3} from 'lucide-react'
@@ -235,6 +235,20 @@ function OfflineLikes({all,filter,setFilter}){
    {v.copyError&&<p role="alert">{v.copyError}</p>}
  </section>
 }
+function DownloadLikes(){
+ const batch=v.batch
+ const count=React.useMemo(()=>batch?0:likedDownloads().length,[batch,s.likes,s.tracks,v.downloads])
+ if(batch){
+  const percent=v.downloads[batch.current]?.percent
+  return <button className="pill dlActive" aria-label="Остановить скачивание лайков" title="Остановить скачивание лайков" disabled={batch.stopping} onClick={stopLikedDownloads}>
+   <X size={16}/>{batch.stopping?'Остановка…':'Скачиваю · '+batch.index+' из '+batch.urls.length+(percent!=null?' · '+Math.round(percent)+'%':'')}
+  </button>
+ }
+ if(!count)return null
+ return <button className="pill" disabled={offline()} title={offline()?'Выключи офлайн-режим':'Скачать лайкнутые без локальной копии в '+v.downloadDir} onClick={downloadLikes}>
+  <Download size={17}/>Скачать все · {count}
+ </button>
+}
 function Library(){
  let page=v.query?'Поиск':v.page,i=names.indexOf(page),queue=i===4
  let rows=React.useMemo(()=>queue?s.queue.slice(s.index).map(id=>map.get(id)):i===3?historyRows():i===2?s.likes.map(id=>map.get(id)):s.tracks.filter(t=>i===5?t.url:i===6?disk(t):(t.artist+' '+t.title).toLowerCase().includes(v.query.toLowerCase())),[i,v.query,s.queue,s.index,s.history,s.likes,s.tracks,v.playing])
@@ -256,6 +270,7 @@ function Library(){
  {toolsOpen&&<OfflineLikes all={all} filter={missingOnly} setFilter={setMissingOnly}/>}
  </details></>}
  {i===5&&<button className="pill" onClick={()=>open('SoundCloud')}><Cloud size={18}/>Аккаунт и импорт</button>}<div className="flex">{i===6&&<button className="pill" onClick={()=>task(()=>folder('add'))}><FolderPlus size={16}/>Следить за папкой</button>}{rows.length>(queue?2:0)&&<button className="yellow" onClick={()=>queue?reshuffle():start(rows)}><Shuffle size={18}/>{queue?'Перемешать оставшиеся':'Перемешать'}</button>}
+ {i===2&&<DownloadLikes/>}
  {!queue&&i!==2&&i!==3&&<button className="pill" onClick={addDialog}><Plus size={18}/>Добавить музыку</button>}
  {i===3&&!s.tracks.length&&<button className="yellow" onClick={addDialog}><Plus size={18}/>Добавить музыку</button>}</div>
  {rows.length?<Rows key={page+v.query} rows={rows} queue={queue}/>:<div className="empty"><Disc3 size={55}/><h3>{v.query?'Ничего не найдено':i===2&&missingOnly?'Нет лайков без файла':i===2?'Нажми на сердечко рядом с треком':queue?'Запусти микс, чтобы создать очередь':i===3?'История пока пуста':'Здесь пока нет музыки'}</h3></div>}</>
@@ -302,7 +317,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.13.0 · Windows x64</p></div>
+ <p>CloudFlow 0.13.1 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
