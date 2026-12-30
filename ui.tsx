@@ -5,7 +5,7 @@ import {WifiOff,HardDrive,FileX} from 'lucide-react'
 import {copyLikes,stopCopies,scan,folder,refreshLikes,switchOffline,offline} from './player'
 import React,{useEffect,useState,useSyncExternalStore,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Home,LibraryBig,Heart,History,ListMusic,Settings2,Search,Plus,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat1,Volume2,VolumeX,Music2,Cloud,Folder,FolderPlus,FileAudio,ChevronRight,ChevronUp,ChevronDown,X,ExternalLink,Trash2,SlidersHorizontal,Link,FileUp,AudioLines,Globe,Check,ArrowUpRight,Disc3} from 'lucide-react'
+import {Home,LibraryBig,Heart,History,ListMusic,Settings2,Search,Plus,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat1,Volume2,VolumeX,Music2,Cloud,Folder,FolderPlus,FileAudio,ChevronRight,ChevronUp,ChevronDown,X,ExternalLink,Trash2,SlidersHorizontal,Link,FileUp,AudioLines,Globe,Check,Disc3} from 'lucide-react'
 import '@fontsource-variable/manrope'
 import './style.css'
 import {Wave} from './Wave'
@@ -231,7 +231,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.9.0 · Windows x64</p></div>
+ <p>CloudFlow 0.9.1 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
@@ -303,7 +303,7 @@ function Dialog(){
  <p>Дополнительно для разработчиков. Импорт публичных лайков через зарегистрированное приложение. Ключи не сохраняются.</p>
  {input('profile','https://soundcloud.com/имя')}{input('client','Client ID')}{input('secret','Client Secret',true)}
  <button className="yellow" disabled={v.busy} onClick={()=>task(async()=>add(await api.sync(fields)))}>{v.busy?'Загрузка…':'Импортировать лайки'}</button></>}
- <p>Треки воспроизводятся через виджет SoundCloud. Для него нужен интернет. Часть треков может быть недоступна.</p></>
+ <p>Для воспроизведения треков SoundCloud нужен интернет. Часть треков может быть недоступна.</p></>
  :<><p>Файл на диске останется. Удаление текущего трека остановит очередь.</p><button className="yellow" onClick={()=>{remove(v.remove);close()}}>Убрать</button></>}
  </div></div>
 }
@@ -343,7 +343,7 @@ function App(){
  <button className={'pill network '+(offline()?'local':'')} aria-pressed={s.offline} title="Только локальные файлы" onClick={()=>switchOffline(!s.offline)}><WifiOff size={16}/>Офлайн</button>
  <button className="pill" onClick={addDialog}><Plus size={18}/>{v.busy?'Загрузка…':'Добавить'}</button></header>
  <article key={v.page+(v.query?'search':'')+(v.playlistId||'')}>{v.page==='Главная'&&!v.query?<Dashboard/>:v.page==='Коллекция'&&!v.query?<Collection/>:v.page==='Настройки'&&!v.query?<Settings/>:<Library/>}</article>
- {v.widget&&<div className="embed"><iframe id="widget" key={v.serial} title="SoundCloud" allow="autoplay" src={v.widget}/>{v.error&&<button className="pill" onClick={()=>api.open(cur().url)}>Открыть на сайте <ArrowUpRight size={16}/></button>}</div>}
+ {v.widget&&<iframe hidden aria-hidden="true" tabIndex={-1} loading="eager" id="widget" key={v.serial} title="SoundCloud" allow="autoplay" src={v.widget}/>}
  </main><Player/>{v.dialog&&<Dialog key={v.dialog}/>}{v.notice&&<div className="notice">{v.notice}</div>}</>
 }
 init().then(()=>createRoot(document.getElementById('root')).render(<App/>))

@@ -247,7 +247,7 @@ function stop(){
 }
 function fail(){
  clearTimeout(timer)
- let error=view.widget?'Виджет недоступен. Проверь подключение или открой трек на сайте.':'Файл недоступен или формат не поддерживается.'
+ let error=view.widget?'Не удалось воспроизвести трек SoundCloud. Проверь подключение или нажми «Слушать» ещё раз.':'Файл недоступен или формат не поддерживается.'
  update({playing:false,loaded:false,error});note(error)
  if(++failed<3&&s.index+1<s.queue.length)timer=setTimeout(()=>move(1,true),2500)
 }
@@ -324,7 +324,7 @@ export function toggle(){
  else audio.pause()
 }
 export function volume(n){audio.volume=n/100;send('vol',n);save({volume:n})}
-export function seek(n){if(view.loaded){if(cur()?.url)send('seek',n);else audio.currentTime=n}tick(n);api.position(n)}
+export function seek(n){if(view.loaded){if(view.widget)send('seek',n);else audio.currentTime=n}tick(n);api.position(n)}
 export function nextTrack(track){
  if(!cur())return start([track],false)
  if(track.id===cur().id)return
