@@ -8,6 +8,7 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {networkInterfaces} from 'node:os'
 import {proxy,collect,links} from './core.mjs'
+import {account} from './account'
 let win,db,ses,files=new Map()
 app.setName('CloudFlow')
 protocol.registerSchemesAsPrivileged([{scheme:'flow',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,corsEnabled:true}}])
@@ -117,7 +118,8 @@ else app.whenReady().then(async()=>{
  })
  route('import',importFiles)
  route('sync',sync)
- route('proxy',async p=>{await ses.setProxy(proxy(p));await ses.closeAllConnections();save('proxy',p);settings=p})
+ const applySite=await account({win,settings,route,read,save,request,sync})
+ route('proxy',async p=>{await ses.setProxy(proxy(p));await applySite(p);await ses.closeAllConnections();save('proxy',p);settings=p})
  route('check',async()=>{
   const checks=await Promise.all([
     ['Сайт','https://soundcloud.com/'],

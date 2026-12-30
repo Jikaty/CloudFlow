@@ -1,3 +1,6 @@
 const {contextBridge,ipcRenderer}=require('electron')
-if(process.isMainFrame)contextBridge.exposeInMainWorld('flow',{...Object.fromEntries(['read','position','save','import','proxy','sync','open','check'].map(n=>[n,(...args)=>ipcRenderer.invoke(n,...args)])),key:fn=>ipcRenderer.on('key',(_,k)=>fn(k))})
+if(process.isMainFrame)contextBridge.exposeInMainWorld('flow',{
+ ...Object.fromEntries(['read','position','save','import','proxy','sync','open','check','site','forgetSite','browserLogin','account','likes','unlink'].map(n=>[n,(...args)=>ipcRenderer.invoke(n,...args)])),
+ ...Object.fromEntries(['key','track','siteError'].map(n=>[n,fn=>{ipcRenderer.on(n,(_,k)=>fn(k))}]))
+})
 

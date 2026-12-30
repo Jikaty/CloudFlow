@@ -22,6 +22,8 @@ export async function init(){
  Object.assign(s,state);map=new Map(s.tracks.map(t=>[t.id,t]))
  audio.volume=s.volume/100
  update({settings,duration:cur()?.duration||0})
+ api.track(row=>add([row]))
+ api.siteError(note)
  api.key(k=>{if(k==='MediaPlayPause')toggle();if(k==='MediaTrackNext')move(1);if(k==='MediaTrackPrevious')move(-1)})
 }
 export function note(notice){clearTimeout(toast);update({notice});toast=setTimeout(()=>update({notice:''}),5500)}

@@ -12,8 +12,8 @@ fs.writeFileSync('../app.ico',data)
 const icons=R.Data.IconFile.from(data)
 for(let group of R.Resource.IconGroupEntry.fromEntries(res.entries))R.Resource.IconGroupEntry.replaceIconsForResource(res.entries,group.id,group.lang,icons.icons.map(i=>i.data))
 for(let vi of R.Resource.VersionInfo.fromEntries(res.entries)){
- vi.setFileVersion(0,2,0,0,1033)
- vi.setProductVersion(0,2,0,0,1033)
+ vi.setFileVersion(0,3,0,0,1033)
+ vi.setProductVersion(0,3,0,0,1033)
  vi.setStringValues({lang:1033,codepage:1200},{FileDescription:'CloudFlow',ProductName:'CloudFlow',CompanyName:'CloudFlow',OriginalFilename:'CloudFlow.exe',InternalName:'CloudFlow'})
  vi.outputToResourceEntries(res.entries)
 }
@@ -29,4 +29,5 @@ fs.writeFileSync(root+'/NOTICE.txt',licenses)
 await createPackage('app',root+'/resources/app.asar')
 let entries=fs.readdirSync(root,{recursive:true,withFileTypes:true})
 fs.writeFileSync('../remove.nsh',entries.filter(e=>e.isFile()).map(e=>'Delete "$INSTDIR\\'+e.parentPath.slice(root.length+1).replaceAll('/','\\')+(e.parentPath.length>root.length?'\\':'')+e.name+'"').join('\n'))
+
 

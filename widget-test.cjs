@@ -12,7 +12,7 @@ let cbs={},widget=()=>({bind:(e,f)=>{cbs[e]=f;if(e==='ready')setTimeout(f,300)},
 widget.Events=events
 window.SC={Widget:widget}
 `}):r.fulfill({contentType:'text/html',body:'<p>Test frame</p>'}))
-await page.locator('.c1').click()
+await page.locator('.c1').click();await page.getByText('Ссылки',{exact:true}).click()
 await page.locator('textarea').fill('https://soundcloud.com/test/abc https://soundcloud.com/test/def')
 await page.locator('.modal .yellow').click()
 await page.locator('.row .track').first().click()
@@ -26,3 +26,4 @@ assert.match(await page.locator('footer').innerText(),/def/)
 console.log('PASS')
 }finally{await app.close()}
 })().catch(e=>{console.error(e);process.exit(1)})
+

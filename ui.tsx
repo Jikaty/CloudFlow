@@ -63,8 +63,8 @@ function Library(){
  let page=v.query?'Поиск':v.page,i=names.indexOf(page),queue=i===4
  let rows=queue?s.queue.slice(s.index).map(id=>map.get(id)):i===3?historyRows():i===2?s.likes.map(id=>map.get(id)):s.tracks.filter(t=>i===5?t.url:i===6?!t.url:(t.artist+' '+t.title).toLowerCase().includes(v.query.toLowerCase()))
  return <><h1>{page} <span>{rows.length}</span></h1>
- <div className="flex">{rows.length>0&&<button className="yellow" onClick={()=>queue?reshuffle():start(rows)}><Shuffle size={18}/>{queue?'Перемешать оставшиеся':'Перемешать'}</button>}
- {i===5?<button className="pill" onClick={()=>open('SoundCloud')}><Cloud size={18}/>Импорт из SoundCloud</button>:<button className="pill" onClick={addDialog}><Plus size={18}/>Добавить музыку</button>}</div>
+ {i===5&&<WebAccount compact/>}<div className="flex">{rows.length>0&&<button className="yellow" onClick={()=>queue?reshuffle():start(rows)}><Shuffle size={18}/>{queue?'Перемешать оставшиеся':'Перемешать'}</button>}
+ {i===5?<button className="pill" onClick={()=>open('SoundCloud')}><Cloud size={18}/>Аккаунт и импорт</button>:<button className="pill" onClick={addDialog}><Plus size={18}/>Добавить музыку</button>}</div>
  {rows.length?<Rows key={page+v.query} rows={rows} queue={queue}/>:<div className="empty"><Disc3 size={55}/><h3>{v.query?'Ничего не найдено':i===2?'Нажми на сердечко рядом с треком':queue?'Запусти микс, чтобы создать очередь':i===3?'История пока пуста':'Здесь пока нет музыки'}</h3></div>}</>
 }
 function Settings(){
@@ -87,18 +87,37 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.2 · Windows x64</p></div>
+ <p>CloudFlow 0.3 · Windows x64</p></div>
+}
+function WebAccount({compact=false}){
+ const [account,setAccount]=useState({configured:false,connected:false})
+ const refresh=()=>api.account().then(setAccount)
+ useEffect(()=>{refresh()},[])
+ const visit=(page)=>task(async()=>{if(v.playing)toggle();await api.site(page)})
+ return <section className="account">
+ <div className="flex"><button className="yellow" onClick={()=>visit('login')}><Cloud size={18}/>Войти в SoundCloud</button>
+ <button className="pill" onClick={()=>visit('likes')}><Heart size={16}/>Мои лайки</button></div>
+ <p>Вход на сайте SoundCloud в отдельном окне. Чтобы добавить трек в микс, нажми правой кнопкой на его название и выбери «Добавить трек в CloudFlow».</p>
+ {account.configured&&<div className="flex"><button className="pill" disabled={v.busy} onClick={()=>task(async()=>{try{add(await api.likes())}finally{await refresh()}})}>{v.busy?'Подключение…':account.connected?'Обновить лайки':'Подключить лайки через браузер'}</button>
+ {account.connected&&<button disabled={v.busy} onClick={()=>task(async()=>{try{await api.unlink()}finally{await refresh()}})}>Отключить</button>}</div>}
+ {!compact&&<>
+ {!account.configured&&<p>Для автоматического импорта лайков нужна регистрация CloudFlow в SoundCloud API. Вход на сайт доступен без неё.</p>}
+ <button className="source" onClick={()=>api.browserLogin()}>Открыть вход в браузере <ExternalLink size={16}/></button>
+ <p>Браузер использует собственную сессию. Она не переносится в CloudFlow.</p>
+ <button className="pill" onClick={()=>task(async()=>{await api.forgetSite();note('Сессия сайта удалена с этого компьютера')})}>Очистить сессию сайта в CloudFlow</button>
+ </>}
+ </section>
 }
 function Dialog(){
  let [tab,set]=useState(0),[fields,edit]=useState({}),close=()=>open('')
  let input=(name,label,secret=false)=><input type={secret?'password':'text'} placeholder={label} autoComplete="off" value={fields[name]||''} onChange={e=>edit({...fields,[name]:e.target.value})}/>
  return <div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><div className="modal" role="dialog"><div className="heading"><h2>{v.dialog}</h2><Btn i={X} tip="Закрыть" fn={close}/></div>
- {v.dialog==='Добавить музыку'?[[Cloud,'SoundCloud','Лайки через API или список ссылок',()=>open('SoundCloud')],[FileAudio,'Аудиофайлы','MP3, FLAC, WAV, M4A, OGG и другие',()=>importKind('files')],[FolderPlus,'Папка с музыкой','Включая вложенные папки',()=>importKind('folder')]].map(([I,a,b,fn])=><button key={a} className="source" disabled={v.busy} onClick={fn}><I size={26}/><div className="info"><strong>{a}</strong><span>{b}</span></div><ChevronRight size={18}/></button>)
+ {v.dialog==='Добавить музыку'?[[Cloud,'SoundCloud','Войти, открыть лайки или добавить ссылки',()=>open('SoundCloud')],[FileAudio,'Аудиофайлы','MP3, FLAC, WAV, M4A, OGG и другие',()=>importKind('files')],[FolderPlus,'Папка с музыкой','Включая вложенные папки',()=>importKind('folder')]].map(([I,a,b,fn])=><button key={a} className="source" disabled={v.busy} onClick={fn}><I size={26}/><div className="info"><strong>{a}</strong><span>{b}</span></div><ChevronRight size={18}/></button>)
  :v.dialog==='Настроить микс'?<><Mode/><p>{s.mode==='smart'?'Приоритет у редко прослушиваемых треков.':'У каждого трека одинаковый шанс оказаться первым.'} Один цикл без повторов. Текущая очередь сохранится до запуска нового микса.</p><button className="yellow" onClick={()=>{close();start()}}><Play size={17} fill="currentColor"/>Запустить микс</button></>
- :v.dialog==='SoundCloud'?<><div className="modes">{['Ссылки','Лайки по API'].map((a,i)=><button key={i} className={i===tab?'chosen':''} onClick={()=>set(i)}>{a}</button>)}</div>
- {tab===0?<><p>Вставь прямые ссылки на публичные треки. Можно импортировать TXT, CSV, HTML или JSON со ссылками.</p><textarea value={fields.urls||''} onChange={e=>edit({urls:e.target.value})} onPaste={e=>{let html=e.clipboardData.getData("text/html");if(html.includes("soundcloud.com/")){e.preventDefault();let urls=[...new DOMParser().parseFromString(html,"text/html").querySelectorAll("a[href]")].map(a=>a.getAttribute("href")).filter(url=>url.includes("soundcloud.com/"));edit({...fields,urls:[fields.urls,...urls,e.clipboardData.getData("text/plain")].filter(Boolean).join("\n")})}}} placeholder="https://soundcloud.com/artist/track"/><div className="flex"><button className="yellow" disabled={!fields.urls} onClick={()=>paste(fields.urls)}><Link size={16}/>Добавить</button><button className="pill" onClick={()=>importKind('list')}><FileUp size={17}/>Из файла</button></div></>:<>
- <p>Для публичных лайков укажи профиль и ключи своего приложения. Для своих лайков можно ввести только OAuth-токен. Секреты не сохраняются.</p>
- {input('profile','https://soundcloud.com/имя')}{input('client','Client ID')}{input('secret','Client Secret',true)}<p>или</p>{input('token','OAuth access token',true)}
+ :v.dialog==='SoundCloud'?<><div className="modes">{['Аккаунт','Ссылки','Профиль API'].map((a,i)=><button key={i} className={i===tab?'chosen':''} onClick={()=>set(i)}>{a}</button>)}</div>
+ {tab===0?<WebAccount/>:tab===1?<><p>Вставь прямые ссылки на публичные треки. Можно импортировать TXT, CSV, HTML или JSON со ссылками.</p><textarea value={fields.urls||''} onChange={e=>edit({urls:e.target.value})} onPaste={e=>{let html=e.clipboardData.getData("text/html");if(html.includes("soundcloud.com/")){e.preventDefault();let urls=[...new DOMParser().parseFromString(html,"text/html").querySelectorAll("a[href]")].map(a=>a.getAttribute("href")).filter(url=>url.includes("soundcloud.com/"));edit({...fields,urls:[fields.urls,...urls,e.clipboardData.getData("text/plain")].filter(Boolean).join("\n")})}}} placeholder="https://soundcloud.com/artist/track"/><div className="flex"><button className="yellow" disabled={!fields.urls} onClick={()=>paste(fields.urls)}><Link size={16}/>Добавить</button><button className="pill" onClick={()=>importKind('list')}><FileUp size={17}/>Из файла</button></div></>:<>
+ <p>Дополнительно для разработчиков. Импорт публичных лайков через зарегистрированное приложение. Ключи не сохраняются.</p>
+ {input('profile','https://soundcloud.com/имя')}{input('client','Client ID')}{input('secret','Client Secret',true)}
  <button className="yellow" disabled={v.busy} onClick={()=>task(async()=>add(await api.sync(fields)))}>{v.busy?'Загрузка…':'Импортировать лайки'}</button></>}
  <p>Треки воспроизводятся через виджет SoundCloud. Для него нужен интернет. Часть треков может быть недоступна.</p></>
  :<><p>Файл на диске останется. Удаление текущего трека остановит очередь.</p><button className="yellow" onClick={()=>{remove(v.remove);close()}}>Убрать</button></>}

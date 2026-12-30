@@ -1,0 +1,110 @@
+import {session, BrowserWindow, Menu, shell, safeStorage} from 'electron'
+import {links,proxy} from './core.mjs'
+import {authorize} from './authorize.mjs'
+
+const pages={login:'https://soundcloud.com/signin',likes:'https://soundcloud.com/you/likes',home:'https://soundcloud.com/'}
+function allowed(url:string){
+ try{
+   let u=new URL(url)
+   return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&(/(^|\.)soundcloud\.com$/.test(u.hostname)||['accounts.google.com','appleid.apple.com','www.facebook.com','www.google.com','appleid.apple.com.cn','account.apple.com'].includes(u.hostname))
+ }catch{return false}
+}
+export async function account({win,settings,route,read,save,request,sync}){
+ const web=session.fromPartition('persist:cloudflow-site')
+ const windows=new Set<BrowserWindow>()
+ let site:BrowserWindow|null=null
+ const apply=async p=>{await web.setProxy(proxy(p));await web.closeAllConnections()}
+ await apply(settings)
+ web.setPermissionRequestHandler((wc,p,cb)=>cb(false))
+ web.setPermissionCheckHandler(()=>false)
+ web.on('will-download',e=>e.preventDefault())
+ function shutdown(){for(const w of [...windows])if(!w.isDestroyed())w.destroy()}
+ win.on('closed',shutdown)
+ function secure(w){
+   windows.add(w);w.once('closed',()=>windows.delete(w))
+   const wc=w.webContents
+   wc.setWindowOpenHandler(({url})=>{
+     if(!allowed(url))return {action:'deny'}
+     return {action:'allow',overrideBrowserWindowOptions:{parent:w,autoHideMenuBar:true,webPreferences:{session:web,sandbox:true,nodeIntegration:false,contextIsolation:true}}}
+   })
+   wc.on('did-create-window',secure)
+   wc.on('will-navigate',(e,url)=>{if(!allowed(url))e.preventDefault()})
+   wc.on('will-redirect',(e,url,isInPlace,main)=>{if(main&&!allowed(url))e.preventDefault()})
+   wc.on('page-title-updated',e=>e.preventDefault())
+   wc.on('did-navigate',(_,url)=>{if(allowed(url))w.setTitle(new URL(url).hostname+'  ·  CloudFlow')})
+   wc.on('context-menu',(e,params)=>{
+     const track=links(params.linkURL||'')[0]
+     const items=[]
+     if(track)items.push({label:'Добавить трек в CloudFlow',click:()=>{
+       win.webContents.send('track',track);win.focus()
+     }})
+     if(params.isEditable)items.push({role:'paste'})
+     if(params.selectionText)items.push({role:'copy'})
+     if(items.length)Menu.buildFromTemplate(items).popup({window:w})
+   })
+ }
+ async function show(page){
+   if(!Object.hasOwn(pages,page))throw Error('Неизвестный раздел')
+   if(!site||site.isDestroyed()){
+     const w=site=new BrowserWindow({parent:win,width:1120,height:800,minWidth:640,minHeight:520,title:'soundcloud.com  ·  CloudFlow',webPreferences:{session:web,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,autoplayPolicy:'user-gesture-required'}})
+     secure(w)
+     w.on('closed',()=>{site=null})
+     const open=p=>()=>show(p).catch(()=>{})
+     w.setMenu(Menu.buildFromTemplate([
+       {label:'Вход',click:open('login')},{label:'Мои лайки',click:open('likes')},{label:'Главная',click:open('home')},
+       {label:'Назад',click:()=>w.webContents.navigationHistory.goBack()},
+       {role:'reload',label:'Обновить'},
+       {label:'В CloudFlow',click:()=>win.focus()}
+     ]))
+   }
+   site.show();site.focus()
+   try{await site.loadURL(pages[page])}catch(e){if(e.code!=='ERR_ABORTED')throw Error('Страница SoundCloud недоступна. Проверь подключение.')}
+ }
+ route('site',page=>{show(page).catch(e=>{if(!win.isDestroyed())win.webContents.send('siteError',e.message)})})
+ route('forgetSite',async()=>{shutdown();await web.clearStorageData();await web.clearCache()})
+ route('browserLogin',()=>shell.openExternal(pages.login))
+ const client=process.env.SOUNDCLOUD_CLIENT_ID,secret=process.env.SOUNDCLOUD_CLIENT_SECRET
+ const configured=!!(client&&secret)
+ const key='scOAuth'
+ function restore(){
+   let stored=read(key,null)
+   if(!stored)return null
+   try{return JSON.parse(safeStorage.decryptString(Buffer.from(stored,'base64')))}catch{save(key,null);return null}
+ }
+ async function exchange(fields){
+   const res=await request('https://secure.soundcloud.com/oauth/token',{method:'POST',credentials:'omit',
+     headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded'},
+     body:new URLSearchParams({client_id:client,client_secret:secret,...fields}).toString()})
+   let {access_token,refresh_token,expires_in}=await res.json()
+   if(!access_token||!refresh_token)throw Error('SoundCloud не подтвердил подключение.')
+   let value={access_token,refresh_token,expires:Date.now()+1000*(Number(expires_in)||3600)}
+   save(key,safeStorage.encryptString(JSON.stringify(value)).toString('base64'))
+   return value
+ }
+ async function credentials(){
+   if(!configured||!safeStorage.isEncryptionAvailable())throw Error('Для импорта через OAuth нужна регистрация приложения и доступ к хранилищу Windows.')
+   let cached=restore()
+   if(cached&&cached.expires>Date.now()+60000)return cached
+   if(cached){
+     try{return await exchange({grant_type:'refresh_token',refresh_token:cached.refresh_token})}
+     catch(e){if(!/HTTP 40[01]/.test(e.message))throw e;save(key,null)}
+   }
+   const data=await authorize(url=>shell.openExternal(url),client)
+   return exchange(data)
+ }
+ let pending=false
+ route('account',()=>({configured,connected:!!restore()}))
+ route('likes',async()=>{
+   if(pending)throw Error('Вход уже выполняется')
+   pending=true
+   try{let c=await credentials();return await sync({token:c.access_token})}finally{pending=false}
+ })
+ route('unlink',async()=>{
+    if(pending)throw Error('Дождись завершения входа')
+    const c=restore()
+    save(key,null)
+    if(c)try{await request('https://api.soundcloud.com/disconnect',{method:'POST',credentials:'omit',headers:{Authorization:'OAuth '+c.access_token}})}
+    catch{throw Error('Локальные данные входа удалены. Отзыв доступа на сайте не подтверждён.')}
+ })
+ return apply
+}

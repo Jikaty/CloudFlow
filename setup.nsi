@@ -1,6 +1,6 @@
 Unicode true
 Name "CloudFlow"
-OutFile "..\outputs\CloudFlow-0.2-Setup.exe"
+OutFile "..\outputs\CloudFlow-0.3-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\CloudFlow"
 Icon "app.ico"
@@ -33,4 +33,5 @@ DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudFlow
 
 
 SectionEnd
+
 
