@@ -73,7 +73,7 @@ export function Availability(){
   <p role="status">{offline()?'Офлайн · проверка приостановлена':v.checkMessage||'Статусы разрешений действуют до выхода. Кнопка «Сохранить офлайн» умеет скачать трек автоматически или привязать файл с компьютера.'}</p>
   {list.slice(0,limit).map(t=><div className="scLine" key={t.id}>
    <Music2 size={19}/><div className="info"><strong>{t.title}</strong><span>{t.artist}</span></div>
-   {disk(t)?<button className="pill" onClick={()=>start([t],false)}>Слушать</button>:t.url&&<button className="pill" onClick={()=>update({dialog:'Сохранить офлайн',download:t.url})}>{filter==='allowed'?'Сохранить офлайн':'Варианты сохранения'}</button>}
+   {disk(t)?<button className="pill" onClick={()=>start(list,false,list.indexOf(t))}>Слушать</button>:t.url&&<button className="pill" onClick={()=>update({dialog:'Сохранить офлайн',download:t.url})}>{filter==='allowed'?'Сохранить офлайн':'Варианты сохранения'}</button>}
   </div>)}
   {!list.length&&<p>В этой группе пока нет треков.</p>}
   {list.length>limit&&<button className="pill" onClick={()=>show(limit+30)}>Показать ещё</button>}

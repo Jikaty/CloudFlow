@@ -2,13 +2,13 @@ import {ApiSettings,Availability,Explore,discover,activeDownload,downloadLabel} 
 import {Compass,Radio} from 'lucide-react'
 import {Duration,usePlayerLength} from './Duration'
 import {ListPlus,Download,Ellipsis} from 'lucide-react'
-import {nextTrack} from './player'
+import {nextTrack,toggleShuffle,cycleRepeat} from './player'
 import {disk} from './library.mjs'
 import {WifiOff,HardDrive,FileX} from 'lucide-react'
 import {likedDownloads,downloadLikes,stopLikedDownloads,copyLikes,stopCopies,scan,folder,refreshLikes,switchOffline,offline,startDownload,cancelDownload,chooseDownloadDir} from './player'
 import React,{useEffect,useState,useSyncExternalStore,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Home,LibraryBig,Heart,History,ListMusic,Settings2,Search,Plus,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat1,Volume2,VolumeX,Music2,Cloud,Folder,FolderPlus,FileAudio,ChevronRight,ChevronUp,ChevronDown,X,ExternalLink,Trash2,SlidersHorizontal,Link,FileUp,AudioLines,Globe,Check,Disc3} from 'lucide-react'
+import {Home,LibraryBig,Heart,History,ListMusic,Settings2,Search,Plus,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,Repeat1,Volume2,VolumeX,Music2,Cloud,Folder,FolderPlus,FileAudio,ChevronRight,ChevronUp,ChevronDown,X,ExternalLink,Trash2,SlidersHorizontal,Link,FileUp,AudioLines,Globe,Check,Disc3} from 'lucide-react'
 import '@fontsource-variable/manrope'
 import './style.css'
 import {Wave} from './Wave'
@@ -21,8 +21,8 @@ function clock(n=0){
  const minutes=Math.floor(n/60),seconds=String(Math.floor(n%60)).padStart(2,'0')
  return (minutes>=60?Math.floor(minutes/60)+':'+String(minutes%60).padStart(2,'0'):minutes)+':'+seconds
 }
-function Btn({i:I,tip,fn,active=false,size=20,fill=false,cls='',disabled=false}){
- return <button aria-label={tip} disabled={disabled} title={tip} onClick={fn} className={'icon '+cls+(active?' active':'')}><I size={size} fill={fill?'currentColor':'none'}/></button>
+function Btn({i:I,tip,fn,active=false,pressed,size=20,fill=false,cls='',disabled=false}){
+ return <button aria-pressed={pressed} aria-label={tip} disabled={disabled} title={tip} onClick={fn} className={'icon '+cls+(active?' active':'')}><I size={size} fill={fill?'currentColor':'none'}/></button>
 }
 function Nav(){
  return <aside><div className="brand"><img src="icon.png"/>CloudFlow</div>
@@ -317,7 +317,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.13.1 · Windows x64</p></div>
+ <p>CloudFlow 0.13.2 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
@@ -409,15 +409,29 @@ function Range({value,max,fn,label}){
  return <input type="range" aria-label={label} style={{'--value':100*value/(max||1)+'%'}} min="0" max={max||1} disabled={!max} value={Math.min(max||1,value)} onChange={e=>fn(+e.target.value)}/>
 }
 function Player(){
- let t=cur(),yes=t&&s.likes.includes(t.id)
+ const t=cur(),yes=!!t&&s.likes.includes(t.id)
  const length=usePlayerLength(t,v.duration)
- return <footer><div className="progress"><Range label="Позиция" value={s.pos} max={length} fn={seek}/></div>
- <div className="track"><Info t={t} player/>{t&&<Btn i={Heart} tip="Нравится" fn={()=>like(t.id)} active={yes} fill={yes}/>}</div>
- <div className="controls">
- <Btn i={Shuffle} tip="Новый микс" fn={()=>start()}/><Btn i={SkipBack} tip="Назад" fill fn={()=>move(-1)}/>
- <Btn i={v.playing?Pause:Play} size={23} cls="round" fill tip={v.playing?'Пауза':'Слушать'} fn={toggle}/>
- <Btn i={SkipForward} tip="Далее" fill fn={()=>move(1)}/><Btn i={Repeat1} tip="Повтор трека" active={v.repeat} fn={()=>update({repeat:!v.repeat})}/>
- </div><div className="right"><time>{clock(s.pos)} / {clock(length)}</time><Btn i={s.volume?Volume2:VolumeX} tip="Громкость" fn={()=>volume(s.volume?0:65)}/><Range label="Громкость" value={s.volume} max={100} fn={volume}/>{cur()&&<button className={'icon queueCount '+(v.page==='Очередь'?'active':'')} aria-label="Открыть очередь" title="Открыть очередь" onClick={()=>go('Очередь')}><ListMusic size={19}/>{s.queue.length-s.index}</button>}</div>
+ const lastVolume=useRef(s.volume||65)
+ useEffect(()=>{if(s.volume)lastVolume.current=s.volume},[s.volume])
+ const repeat=s.repeat||'off'
+ const repeatTip=repeat==='off'?'Повтор: выключен':repeat==='all'?'Повтор очереди':'Повтор трека'
+ return <footer>
+  <div className="progress"><Range label="Позиция" value={s.pos} max={length} fn={seek}/></div>
+  <div className="track"><Info t={t} player/></div>
+  <div className="controls">
+   <Btn i={Shuffle} tip="Перемешивание" pressed={s.shuffle} active={s.shuffle} fn={toggleShuffle}/>
+   <Btn i={SkipBack} tip="Назад" disabled={!t} fill fn={()=>move(-1)}/>
+   <Btn i={v.playing?Pause:Play} size={23} cls="round" fill tip={v.playing?'Пауза':'Слушать'} fn={toggle}/>
+   <Btn i={SkipForward} tip="Далее" disabled={!t} fill fn={()=>move(1)}/>
+   <Btn i={repeat==='one'?Repeat1:Repeat} tip={repeatTip} pressed={repeat!=='off'} active={repeat!=='off'} fn={cycleRepeat}/>
+   <Btn i={Heart} tip={yes?'Убрать из лайков':'Нравится'} disabled={!t} pressed={yes} fn={()=>like(t.id)} active={yes} fill={yes}/>
+  </div>
+  <div className="right">
+   <time>{clock(s.pos)} / {clock(length)}</time>
+   <button className={'icon queueCount '+(v.page==='Очередь'?'active':'')} aria-label="Открыть очередь" title="Открыть очередь" disabled={!t} onClick={()=>go('Очередь')}><ListMusic size={20}/>{t&&s.queue.length-s.index}</button>
+   <Btn i={s.volume?Volume2:VolumeX} tip={s.volume?'Выключить звук':'Включить звук'} fn={()=>volume(s.volume?0:lastVolume.current)}/>
+   <Range label="Громкость" value={s.volume} max={100} fn={volume}/>
+  </div>
  </footer>
 }
 function App(){
