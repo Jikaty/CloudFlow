@@ -1,12 +1,29 @@
 import React,{useEffect,useRef,useState} from 'react'
-import {Heart,ListPlus,Cloud,ExternalLink,ArrowLeft,Radio,Shuffle,ChevronRight,Music2} from 'lucide-react'
-import {s,view as v,api,map,save,update,task,note,go,like,start,offline,checks,cancelChecks,inspectLikes,keepTrack,refreshLikes} from './player'
+import {Heart,ListPlus,Cloud,ExternalLink,ArrowLeft,Radio,Shuffle,ChevronRight,Music2,Download,X} from 'lucide-react'
+import {s,view as v,api,map,save,update,task,note,go,like,start,offline,checks,cancelChecks,inspectLikes,keepTrack,refreshLikes,startDownload,cancelDownload} from './player'
 import {uniqueTracks,status,statuses} from './catalog.mjs'
 import {disk,mergeLibrary} from './library.mjs'
 import {mix} from './core.mjs'
 
 export function discover(seed=null,q=''){
  update({page:'Обзор',query:'',dialog:'',seed,term:q,exploreId:(v.exploreId||0)+1})
+}
+export const activeDownload=job=>!!job&&['preparing','tool','downloading','saving'].includes(job.state)
+export function downloadLabel(job){
+ if(!job)return 'Скачать'
+ if(job.state==='preparing')return 'Готовлю…'
+ if(job.state==='tool')return 'Загрузка yt-dlp'+(job.percent!=null?' · '+Math.round(job.percent)+'%':'…')
+ if(job.state==='downloading')return job.percent!=null?'Скачивание · '+Math.round(job.percent)+'%':'Скачивание…'
+ if(job.state==='saving')return 'Сохранение…'
+ if(job.state==='done')return 'Готово'
+ if(job.state==='error')return 'Повторить'
+ return 'Скачать'
+}
+export function DownloadButton({url,track=null}){
+ const job=v.downloads[url]
+ if(activeDownload(job))return <button className="pill dlActive" title="Отменить скачивание" aria-label="Отменить скачивание" onClick={()=>cancelDownload(url)}><X size={15}/>{downloadLabel(job)}</button>
+ function begin(){if(track)keepTrack(track);startDownload(url)}
+ return <button className="pill" disabled={offline()||job?.state==='done'} title={job?.state==='error'?job.message||'Ошибка скачивания':'Скачать трек в папку CloudFlow'} onClick={begin}><Download size={15}/>{downloadLabel(job)}</button>
 }
 export function ApiSettings(){
  const form=useRef(null)
@@ -20,12 +37,12 @@ export function ApiSettings(){
  }
  return <section className="scSettings">
   <h2>Каталог SoundCloud</h2>
-  <p>{a.configured?'API подключён'+(a.envKeys?' через переменные окружения':''):'Для поиска внутри CloudFlow нужны ключи зарегистрированного приложения SoundCloud. Обычный вход на сайте работает отдельно.'}</p>
+  <p>{a.configured?'API-ключи подключены'+(a.envKeys?' через переменные окружения':'')+'. Поиск идёт через официальный API, а при его недоступности — через веб-каталог SoundCloud.':'Поиск треков, исполнителей и плейлистов работает без ключей через веб-каталог SoundCloud. Ключи API необязательны: они нужны только для лайков через OAuth и отправки лайков на сайт.'}</p>
   {!a.configured&&<form ref={form} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);task(()=>change({client:f.get('client'),secret:f.get('secret')}))}}>
-   <input required name="client" aria-label="Client ID" placeholder="Client ID" autoComplete="off"/>
-   <input required name="secret" aria-label="Client Secret" type="password" placeholder="Client Secret" autoComplete="off"/>
-   <button className="yellow" disabled={v.busy||offline()}>Проверить и сохранить</button>
-   <p>Проверяем ключи в SoundCloud и сохраняем их в зашифрованном виде в профиле Windows. Используй только собственное приложение.</p>
+   <input required name="client" aria-label="Client ID" placeholder="Client ID (необязательно)" autoComplete="off"/>
+   <input required name="secret" aria-label="Client Secret" type="password" placeholder="Client Secret (необязательно)" autoComplete="off"/>
+   <button className="pill" disabled={v.busy||offline()}>Подключить ключи</button>
+   <p>Ключи зарегистрированного приложения SoundCloud проверяются и сохраняются в зашифрованном виде в профиле Windows. Для поиска, прослушивания и скачивания они не нужны.</p>
   </form>}
   {a.configured&&<div className="flex">
    {!a.connected?<button className="yellow" disabled={offline()||v.busy} onClick={()=>task(()=>refreshLikes(true))}>Подключить лайки через браузер</button>:
@@ -53,7 +70,7 @@ export function Availability(){
    <label><input disabled={!configured} type="checkbox" checked={!!s.autoCheck} onChange={()=>save({autoCheck:!s.autoCheck})}/> Проверять новые лайки</label>
    <button className="pill" onClick={()=>update({page:'Лайкнутые',query:'',showTools:true})}>Папки и копии</button>
   </div>
-  <p role="status">{offline()?'Офлайн · проверка приостановлена':v.checkMessage||'Статусы разрешений действуют до выхода. Для загрузки открой трек и выбери Download file, если автор разрешил скачивание.'}</p>
+  <p role="status">{offline()?'Офлайн · проверка приостановлена':v.checkMessage||'Статусы разрешений действуют до выхода. Кнопка «Сохранить офлайн» умеет скачать трек автоматически или привязать файл с компьютера.'}</p>
   {list.slice(0,limit).map(t=><div className="scLine" key={t.id}>
    <Music2 size={19}/><div className="info"><strong>{t.title}</strong><span>{t.artist}</span></div>
    {disk(t)?<button className="pill" onClick={()=>start([t],false)}>Слушать</button>:t.url&&<button className="pill" onClick={()=>update({dialog:'Сохранить офлайн',download:t.url})}>{filter==='allowed'?'Сохранить офлайн':'Варианты сохранения'}</button>}
@@ -76,7 +93,7 @@ export function Explore({clock}){
  const term=(v.term||'').trim()
  const [kind,select]=useState('tracks'),[genre,setGenre]=useState(''),[tag,setTag]=useState('')
  const [page,setPage]=useState(null),[history,setHistory]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false)
- const seq=useRef(0),enabled=v.account.configured&&!offline()
+ const seq=useRef(0),enabled=!offline()
  function reset(){seq.current++;setPage(null);setHistory([]);setError('');setBusy(false)}
  async function load(input,title,more=false){
   if(!enabled)return
@@ -123,10 +140,8 @@ export function Explore({clock}){
    {term&&<button className="pill" onClick={()=>update({page:'Все треки',query:term})}>Искать в библиотеке</button>}
   </div>
   {!enabled?<div className="scBox">
-   <h2>{offline()?'Включён режим офлайн':'Подключи каталог SoundCloud'}</h2>
-   <p>{offline()?'Локальная библиотека доступна без сети.':'Введи запрос вверху, чтобы искать на сайте. Для результатов внутри CloudFlow нужны ключи API.'}</p>
-   {!offline()&&<div className="flex"><button className="yellow" onClick={()=>go('Настройки')}>Настроить API</button>
-    <button className="pill" disabled={!term} onClick={()=>task(()=>api.webSearch(term))}>Искать на сайте <ExternalLink size={16}/></button></div>}
+   <h2>Включён режим офлайн</h2>
+   <p>Локальная библиотека доступна без сети. Выключи офлайн-режим, чтобы искать в SoundCloud.</p>
   </div>:<>
    {kind==='tracks'&&<form className="scFields" onSubmit={e=>{e.preventDefault();load({kind,q:term,genre,tag},[term,genre,tag].filter(Boolean).join(' · '))}}>
     <input placeholder="Жанр" value={genre} onChange={e=>setGenre(e.target.value)}/>
@@ -149,7 +164,8 @@ export function Explore({clock}){
      const yes=s.likes.includes(t.id)
      return <div key={t.id} className="scLine">
       <button className="track" title="Открыть в SoundCloud" onClick={()=>task(()=>api.open(t.url))}><div className="cover"><ExternalLink size={17}/>{t.art&&<img loading="lazy" decoding="async" alt="" src={'flow://home/art?url='+encodeURIComponent(t.art)} onError={e=>e.currentTarget.hidden=true}/>}</div><div className="info"><strong>{t.title}</strong><span>{t.artist} · SoundCloud{t.preview?' · Фрагмент':''}{t.genre?' · '+t.genre:''}</span></div></button>
-      {t.downloadable===true&&<button className="pill" onClick={()=>task(()=>api.open(t.url))}>Загрузка на сайте ↗</button>}
+      {!(map.get(t.id)&&disk(map.get(t.id)))&&<DownloadButton url={t.url} track={t}/>}
+      {t.downloadable===true&&<button className="icon" title="Загрузка на сайте ↗" aria-label="Открыть страницу загрузки на сайте" onClick={()=>task(()=>api.open(t.url))}><ExternalLink size={17}/></button>}
       <time>{t.duration?clock(t.duration):'—'}</time>
       <button className="icon" title="Найти похожие" aria-label="Найти похожие" onClick={()=>related(t)}><Radio size={18}/></button>
       <button className="icon" title="Добавить в плейлист" aria-label="Добавить в плейлист" onClick={()=>{keepTrack(t);update({dialog:'Добавить в плейлист',addId:t.id})}}><ListPlus size={19}/></button>

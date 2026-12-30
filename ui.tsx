@@ -1,11 +1,11 @@
-import {ApiSettings,Availability,Explore,discover} from './Explore'
+import {ApiSettings,Availability,Explore,discover,activeDownload,downloadLabel} from './Explore'
 import {Compass,Radio} from 'lucide-react'
 import {Duration,usePlayerLength} from './Duration'
 import {ListPlus,Download,Ellipsis} from 'lucide-react'
 import {nextTrack} from './player'
 import {disk} from './library.mjs'
 import {WifiOff,HardDrive,FileX} from 'lucide-react'
-import {copyLikes,stopCopies,scan,folder,refreshLikes,switchOffline,offline} from './player'
+import {copyLikes,stopCopies,scan,folder,refreshLikes,switchOffline,offline,startDownload,cancelDownload,chooseDownloadDir} from './player'
 import React,{useEffect,useState,useSyncExternalStore,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Home,LibraryBig,Heart,History,ListMusic,Settings2,Search,Plus,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat1,Volume2,VolumeX,Music2,Cloud,Folder,FolderPlus,FileAudio,ChevronRight,ChevronUp,ChevronDown,X,ExternalLink,Trash2,SlidersHorizontal,Link,FileUp,AudioLines,Globe,Check,Disc3} from 'lucide-react'
@@ -103,7 +103,7 @@ function TrackMenu({t,playlist,queue,current}){
  return <>
   <button className="icon more" aria-label="Действия с треком" title="Действия с треком" onClick={toggleMenu}><Ellipsis size={21}/></button>
   <div ref={ref} popover="auto" className="trackMenu">
-   {t.url&&v.account.configured&&!offline()&&action(Radio,'Найти похожие',()=>discover(t))}
+   {t.url&&!offline()&&action(Radio,'Найти похожие',()=>discover(t))}
    {action(ListPlus,'Добавить в плейлист',()=>update({dialog:'Добавить в плейлист',addId:t.id}))}
    {action(Play,'Играть следующим',()=>nextTrack(t),current||!cur()||(!disk(t)&&offline()))}
    {t.url&&!disk(t)&&action(Download,'Сохранить офлайн',()=>update({dialog:'Сохранить офлайн',download:t.url}))}
@@ -282,7 +282,11 @@ function Settings(){
  let [p,set]=useState(v.settings),[status,mark]=useState('')
  function edit(obj){set({...p,...obj});mark('')}
  let manual=['socks5','http'].includes(p.mode)
- return <div className="settings"><h1>Настройки</h1><ApiSettings/><StoragePanel/><h2>Мой микс</h2><Mode/><p>{s.mode==='smart'?'Чаще играет то, что ты слушал редко или давно.':'Каждая композиция попадёт в микс ровно один раз.'} Изменения применятся при следующем перемешивании.</p>
+ return <div className="settings"><h1>Настройки</h1><ApiSettings/>
+ <h2>Загрузки</h2>
+ <p>Скачанные треки сохраняются в папку <span style={{userSelect:'text'}}>{v.downloadDir||'Музыка\\CloudFlow'}</span>. CloudFlow скачивает их сам через yt-dlp; для треков Go+ войди в SoundCloud в разделе «Аккаунт» — используется твоя сессия сайта.</p>
+ <div className="flex"><button className="pill" disabled={v.busy} onClick={()=>chooseDownloadDir()}><Download size={16}/>Изменить папку загрузок</button></div>
+ <StoragePanel/><h2>Мой микс</h2><Mode/><p>{s.mode==='smart'?'Чаще играет то, что ты слушал редко или давно.':'Каждая композиция попадёт в микс ровно один раз.'} Изменения применятся при следующем перемешивании.</p>
  <h2>Подключение</h2><p>Профили меняют только настройки CloudFlow. Для прокси нужен запущенный клиент с локальным портом без пароля.</p>
  <div className="flex">
  <button className="pill" onClick={()=>edit({mode:'socks5',host:'127.0.0.1',port:10808})}>BlackTemple</button>
@@ -298,7 +302,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.12.0 · Windows x64</p></div>
+ <p>CloudFlow 0.13.0 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
@@ -358,11 +362,23 @@ function Dialog(){
  <button className="pill" onClick={()=>detachAudio(v.download)}>Отвязать файл</button>
  </>:v.dialog==='Сохранить офлайн'?<>
  <strong>{map.get(v.download)?.artist} — {map.get(v.download)?.title}</strong>
- <p>{offline()?'Без интернета можно привязать файл с компьютера.':'На странице трека выбери «More → Download file» и укажи место сохранения. CloudFlow привяжет файл к этой песне. Если пункта нет, автор не разрешил загрузку.'}</p>
- {!offline()&&<button className="yellow" onClick={()=>task(async()=>{await api.site('download',v.download);close()})}><Download size={17}/>Открыть в SoundCloud</button>}
- {!offline()&&<button className="source" onClick={()=>task(()=>api.open(v.download))}><ExternalLink size={18}/>Открыть в браузере</button>}
- <button className="source" disabled={v.busy} onClick={()=>chooseAudio(v.download)}><FileAudio size={19}/>Выбрать файл с компьютера</button>
- <p>Выбери именно эту запись. Для ручной привязки совпадение тегов не требуется.</p>
+ {(()=>{
+  const job=v.downloads[v.download],active=activeDownload(job),local=disk(map.get(v.download))
+  return <>
+   <p>{offline()?'Без интернета можно привязать файл с компьютера.':'CloudFlow может скачать трек сам и сразу добавить его в офлайн-библиотеку. Для треков Go+ войди в SoundCloud в разделе «Аккаунт» — загрузка пойдёт с твоей сессией.'}</p>
+   {job?.state==='error'&&<p role="alert">{job.message||'Не удалось скачать трек'}</p>}
+   {job?.state==='cancelled'&&<p role="status">Скачивание отменено</p>}
+   {active&&<p role="status">{downloadLabel(job)}{job.total&&job.downloaded?` · ${(job.downloaded/1048576).toFixed(1)} из ${(job.total/1048576).toFixed(1)} МБ`:''}</p>}
+   {!offline()&&!local&&(active
+    ?<button className="pill" onClick={()=>cancelDownload(v.download)}><X size={17}/>Отменить скачивание</button>
+    :<button className="yellow" disabled={v.busy} onClick={()=>startDownload(v.download)}><Download size={17}/>{job?.state==='error'?'Повторить скачивание':'Скачать в CloudFlow'}</button>)}
+   <div className="dlFolder"><span>Папка: {v.downloadDir||'Музыка\\CloudFlow'}</span><button className="pill" disabled={v.busy} onClick={()=>chooseDownloadDir()}>Изменить папку</button></div>
+   {!offline()&&<button className="source" onClick={()=>task(async()=>{await api.site('download',v.download);close()})}><Download size={17}/>Страница загрузки на SoundCloud</button>}
+   {!offline()&&<button className="source" onClick={()=>task(()=>api.open(v.download))}><ExternalLink size={18}/>Открыть в браузере</button>}
+   <button className="source" disabled={v.busy} onClick={()=>chooseAudio(v.download)}><FileAudio size={19}/>Выбрать файл с компьютера</button>
+   <p>При ручной привязке совпадение тегов не требуется. Скачанный файл остаётся на диске.</p>
+  </>
+ })()}
  </>:v.dialog==='Добавить музыку'?[[Cloud,'SoundCloud','Войти, открыть лайки или добавить ссылки',()=>open('SoundCloud')],[FileAudio,'Аудиофайлы','MP3, FLAC, WAV, M4A, OGG и другие',()=>importKind('files')],[FolderPlus,'Папка с музыкой','Разовый импорт с подпапками',()=>importKind('folder')],[Folder,'Следить за папкой','Автоматически добавлять новые файлы',()=>task(async()=>{await folder('add');go('На компьютере')})]].map(([I,a,b,fn])=><button key={a} className="source" disabled={v.busy} onClick={fn}><I size={26}/><div className="info"><strong>{a}</strong><span>{b}</span></div><ChevronRight size={18}/></button>)
  :v.dialog==='Настроить микс'?<><Mode/><p>{s.mode==='smart'?'Приоритет у редко прослушиваемых треков.':'У каждого трека одинаковый шанс оказаться первым.'} Один цикл без повторов. Текущая очередь сохранится до запуска нового микса.</p><button className="yellow" onClick={()=>{close();start()}}><Play size={17} fill="currentColor"/>Запустить микс</button></>
  :v.dialog==='SoundCloud'?<><div className="modes">{['Аккаунт','Ссылки','Профиль API'].map((a,i)=><button key={i} className={i===tab?'chosen':''} onClick={()=>set(i)}>{a}</button>)}</div>

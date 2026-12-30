@@ -169,4 +169,7 @@ header{gap:12px}.search{margin-right:auto;min-width:120px}.network{padding-inlin
 .scLine .track>svg,.scLine>svg{color:#aaaab1;flex-shrink:0}
 .explore .heading h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65vw}
 .scPicks small{color:#b4b4ba;font-size:13px}
+.dlActive{border:1px solid #ffda2566;color:var(--yellow)}
+.dlFolder{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0;font-size:12px;color:var(--muted);word-break:break-word}
+.dlFolder .pill{padding:7px 12px;min-height:0;font-size:12px;flex:none}
 @media(max-height:740px){aside button{padding-block:10px}}

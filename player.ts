@@ -3,7 +3,7 @@ import {importBatch} from './liked-page.mjs'
 import {mix,links} from './core.mjs'
 export const api=window.flow
 export let s={playlists:[],offline:false,autoSync:true,twoWay:false,remote:[],tracks:[],queue:[],index:0,volume:65,mode:'random',history:{},pos:0,likes:[]}
-export let view={copies:new Set(),copying:false,roots:[],account:{},page:'Главная',query:'',dialog:'',notice:'',busy:false,playing:false,loaded:false,duration:0,serial:0,error:'',settings:{},widget:'',repeat:false}
+export let view={copies:new Set(),copying:false,roots:[],account:{},downloads:{},downloadDir:'',page:'Главная',query:'',dialog:'',notice:'',busy:false,playing:false,loaded:false,duration:0,serial:0,error:'',settings:{},widget:'',repeat:false}
 export let map=new Map()
 export const cur=()=>map.get(s.queue[s.index])
 const audio=new Audio()
@@ -28,6 +28,10 @@ export async function init(){
  audio.volume=s.volume/100
  update({settings,duration:cur()?.duration||0})
  update({roots:await api.roots(),account:await api.account()})
+ try{
+  const [downloads,downloadDir]=await Promise.all([api.downloadState?.(),api.downloadDir?.('get')])
+  update({downloads:downloads||{},downloadDir:downloadDir||''})
+ }catch{}
  let imported=[]
  api.importStatus(({state,count=0,rows=[],background=false})=>{
    if(state==='starting'){
@@ -69,6 +73,13 @@ export async function init(){
  window.addEventListener('offline',()=>{if(view.widget){let resume=view.playing;stop();if(resume)move(1)}update()})
  window.addEventListener('online',()=>{update();refreshLikes()})
  api.savedAudio?.(linkAudio)
+ api.downloadProgress?.(job=>{
+  if(!job?.url)return
+  const prev=view.downloads[job.url]
+  update({downloads:{...view.downloads,[job.url]:job}})
+  if(job.state==='error'&&prev?.state!==job.state)note('Не удалось скачать: '+(job.message||'ошибка'))
+  if(job.state==='cancelled'&&prev?.state!==job.state)note('Скачивание отменено')
+ })
  api.track(row=>add([row]))
  api.siteError(note)
  api.key(k=>{if(k==='MediaPlayPause')toggle();if(k==='MediaTrackNext')move(1);if(k==='MediaTrackPrevious')move(-1)})
@@ -107,6 +118,9 @@ export const chooseAudio=url=>task(async()=>{
  const rows=await api.import('single')
  if(rows?.length)linkAudio({url,row:rows[0]})
 })
+export const startDownload=url=>task(()=>api.download(url))
+export const cancelDownload=url=>{api.downloadCancel(url).catch(()=>{})}
+export const chooseDownloadDir=()=>task(async()=>{const dir=await api.downloadDir('choose');update({downloadDir:dir})})
 export const importKind=k=>task(async()=>add(await api.import(k)))
 export const paste=str=>add(links(str))
 let scanning=false,syncing=false,blocked=0

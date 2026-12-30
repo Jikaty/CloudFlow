@@ -26,7 +26,7 @@ fs.writeFileSync(sample,wav)
 await app.evaluate(({},file)=>{global.silent=Buffer.from(file,'base64')},wav.toString('base64'))
 await page.locator('.more').first().click();await click('Сохранить офлайн')
 const popup=app.waitForEvent('window',{timeout:6500})
-await click('Открыть в SoundCloud')
+await click('Страница загрузки на SoundCloud')
 const site=await popup
 await site.getByText('Download file').click({timeout:5000})
 await page.locator('.row .available').first().waitFor()

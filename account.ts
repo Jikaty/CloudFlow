@@ -1,6 +1,7 @@
 import {session, BrowserWindow, Menu, shell, safeStorage} from 'electron'
 import {links,proxy} from './core.mjs'
 import {catalog} from './catalog.mjs'
+import {createScV2} from './scv2.mjs'
 import {authorize} from './authorize.mjs'
 import {readLikesPage,scanLikes} from './liked-page.mjs'
 
@@ -183,8 +184,10 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
    client=id;secret=password;publicToken=token;configured=true;blockedUntil=0
   }finally{pending=false}
  })
- route('catalog',async input=>{
-  if(!configured)throw Error('Подключи API SoundCloud в настройках')
+ // Keyless catalog: unofficial web API v2 with an auto-discovered client_id.
+ // Official API keys remain optional and are used first when configured.
+ const v2=createScV2({fetch:(url,opts)=>session.defaultSession.fetch(url,opts),read,save})
+ async function officialCatalog(input){
   if(Date.now()<blockedUntil)throw Error('HTTP 429 · временный лимит SoundCloud')
   try{
    if(!publicToken||publicToken.expires<Date.now()+60000){
@@ -207,6 +210,14 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
    if(/429/.test(e.message))blockedUntil=Date.now()+900000
    if(/401/.test(e.message))publicToken=null
    throw e
+  }
+ }
+ route('catalog',async input=>{
+  if(!configured)return v2.catalog(input)
+  try{return await officialCatalog(input)}
+  catch(e){
+   if(!/HTTP 40[134]/.test(e.message))throw e
+   return v2.catalog(input)
   }
  })
  route('webSearch',q=>{
@@ -283,6 +294,17 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
     if(c)try{await request('https://api.soundcloud.com/disconnect',{method:'POST',credentials:'omit',headers:{Authorization:'OAuth '+c.access_token}})}
     catch{throw Error('Локальные данные входа удалены. Отзыв доступа на сайте не подтверждён.')}
  })
- return {apply,shutdown}
+ // Access token for sidecar downloads when site cookies are not available.
+ async function downloadToken(){
+  try{
+   const cached=restore()
+   if(!cached)return null
+   if(cached.expires>Date.now()+60000)return cached.access_token
+   if(!configured)return null
+   const fresh=await exchange({grant_type:'refresh_token',refresh_token:cached.refresh_token})
+   return fresh.access_token
+  }catch{return null}
+ }
+ return {apply,shutdown,downloadToken}
 }
 

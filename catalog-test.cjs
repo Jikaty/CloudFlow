@@ -27,11 +27,10 @@ const launch=()=>_electron.launch({executablePath:path.resolve('../bundle0120/Cl
     return Response.json({collection:(u.pathname.endsWith('related')?[0,2,3]:[0,1,2,3]).map(item)})
    }
   })
-  await click('Обзор')
-  await click('Настроить API')
+  await click('Настройки')
   await page.locator('.scSettings input').first().fill('id-fixture')
   await page.locator('.scSettings input').last().fill('test-password-123')
-  await click('Проверить и сохранить')
+  await click('Подключить ключи')
   await by('Удалить ключи').waitFor()
   await click('Обзор')
   await page.locator('.search input').fill('Ambient')

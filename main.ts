@@ -13,6 +13,7 @@ import {artwork} from './artwork'
 import {copies} from './copies'
 import {folders} from './folders'
 import {account} from './account'
+import {downloads} from './downloads'
 let storage,watcher,offline=false,win,db,ses,files=new Map()
 app.setName('CloudFlow')
 protocol.registerSchemesAsPrivileged([{scheme:'flow',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,corsEnabled:true}}])
@@ -21,7 +22,7 @@ function save(key,v){db.prepare('INSERT OR REPLACE INTO kv VALUES (?,?)').run(ke
 const home='flow://home/index.html'
 function route(name,fn){ipcMain.handle(name,async(e,...args)=>{
  if(e.senderFrame?.url!==home||e.sender!==win.webContents)throw Error('Нет доступа')
- if(offline&&['catalog','webSearch','likes','sync','site','browserLogin','open','check','changeLike'].includes(name))throw Error('Включён режим офлайн')
+ if(offline&&['catalog','webSearch','likes','sync','site','browserLogin','open','check','changeLike','download'].includes(name))throw Error('Включён режим офлайн')
  return fn(...args)
 })}
 async function request(url,opts={}){
@@ -145,15 +146,17 @@ else app.whenReady().then(async()=>{
  })
  route('import',importFiles)
  route('sync',sync)
- const {apply:applySite,shutdown}=await account({win,settings,route,read,save,request,sync,exts,finished:async(url,file)=>{
+ const finished=async(url,file)=>{
     const [row]=await parseFiles([file],true)
     if(!row)throw Error()
     watcher.allow(file)
     if(!win.isDestroyed())win.webContents.send('savedAudio',{url,row})
- },isOffline:()=>offline})
+ }
+ const {apply:applySite,shutdown,downloadToken}=await account({win,settings,route,read,save,request,sync,exts,finished,isOffline:()=>offline})
+ const dl=downloads({route,win,ses,web:session.fromPartition('persist:cloudflow-site'),isOffline:()=>offline,finished,read,save,oauth:downloadToken})
  route('offline',async value=>{
    offline=!!value
-   if(offline){art.cancel();lengths.cancel();shutdown();await ses.closeAllConnections()}
+   if(offline){art.cancel();lengths.cancel();shutdown();dl.shutdown();await ses.closeAllConnections()}
    return offline
  })
  route('proxy',async p=>{art.cancel();lengths.cancel();await ses.setProxy(proxy(p));await applySite(p);await ses.closeAllConnections();save('proxy',p);settings=p})
