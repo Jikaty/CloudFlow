@@ -44,7 +44,8 @@ export function mergeLibrary(state,incoming=[],missing=null){
    history[to]={last:Math.max(history[to]?.last||0,history[from].last),count:(history[to]?.count||0)+history[from].count}
    delete history[from]
  }
- return {tracks:[...map.values()],history,likes:unique(state.likes),queue,index:Math.max(0,queue.indexOf(current))}
+ const playlists=(state.playlists||[]).map(p=>({...p,ids:unique(p.ids)}))
+ return {playlists,tracks:[...map.values()],history,likes:unique(state.likes),queue,index:Math.max(0,queue.indexOf(current))}
 }
 export function synced(state,rows){
  const merged=mergeLibrary(state,rows),old=new Set(state.remote||[])

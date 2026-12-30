@@ -2,7 +2,7 @@ import {disk,mergeLibrary,synced,pollingDelay,INTERVAL} from './library.mjs'
 import {importBatch} from './liked-page.mjs'
 import {mix,links} from './core.mjs'
 export const api=window.flow
-export let s={offline:false,autoSync:true,twoWay:false,remote:[],tracks:[],queue:[],index:0,volume:65,mode:'random',history:{},pos:0,likes:[]}
+export let s={playlists:[],offline:false,autoSync:true,twoWay:false,remote:[],tracks:[],queue:[],index:0,volume:65,mode:'random',history:{},pos:0,likes:[]}
 export let view={roots:[],account:{},page:'Главная',query:'',dialog:'',notice:'',busy:false,playing:false,loaded:false,duration:0,serial:0,error:'',settings:{},widget:'',repeat:false}
 export let map=new Map()
 export const cur=()=>map.get(s.queue[s.index])
@@ -69,7 +69,7 @@ export async function init(){
  api.key(k=>{if(k==='MediaPlayPause')toggle();if(k==='MediaTrackNext')move(1);if(k==='MediaTrackPrevious')move(-1)})
 }
 export function note(notice){clearTimeout(toast);update({notice});toast=setTimeout(()=>update({notice:''}),5500)}
-export function go(page){update({page,dialog:'',query:''})}
+export function go(page){update({page,dialog:'',query:'',playlistId:null,picking:false})}
 export async function task(fn){
  if(view.busy)return
  update({busy:true})
@@ -80,7 +80,7 @@ export function add(rows){
  if(!rows)return
  if(!rows.length)return note('Не найдено треков. Проверь формат файлов или ссылки.')
  const old=map.size
- save(mergeLibrary(s,rows));go('Коллекция');note('Добавлено треков: '+(map.size-old)+' · В коллекции: '+map.size)
+ save(mergeLibrary(s,rows));go('Моя музыка');note('Добавлено треков: '+(map.size-old)+' · Всего: '+map.size)
 }
 export const importKind=k=>task(async()=>add(await api.import(k)))
 export const paste=str=>add(links(str))
@@ -166,7 +166,8 @@ export function remove(id){
  let idx=s.queue.indexOf(id),current=cur()?.id===id
  if(current)stop()
  let history={...s.history};delete history[id]
- save({tracks:s.tracks.filter(t=>t.id!==id),queue:s.queue.filter(x=>x!==id),index:current?0:s.index-Number(idx>=0&&idx<s.index),likes:s.likes.filter(x=>x!==id),history})
+ const playlists=s.playlists.map(p=>({...p,ids:p.ids.filter(x=>x!==id)}))
+ save({playlists,tracks:s.tracks.filter(t=>t.id!==id),queue:s.queue.filter(x=>x!==id),index:current?0:s.index-Number(idx>=0&&idx<s.index),likes:s.likes.filter(x=>x!==id),history})
  if(current)save({queue:[],pos:0})
 }
 function send(cmd,n=0){document.querySelector('#widget')?.contentWindow.postMessage({cmd,n},'flow://bridge')}
@@ -264,6 +265,16 @@ export function toggle(){
 }
 export function volume(n){audio.volume=n/100;send('vol',n);save({volume:n})}
 export function seek(n){if(view.loaded){if(cur()?.url)send('seek',n);else audio.currentTime=n}tick(n);api.position(n)}
+export function nextTrack(track){
+ if(!cur())return start([track],false)
+ if(track.id===cur().id)return
+ if(!disk(track)&&(!track.url||offline()))return note('Трек недоступен офлайн')
+ const queue=s.queue.filter(id=>id!==track.id)
+ const index=queue.indexOf(cur().id)
+ queue.splice(index+1,0,track.id)
+ save({queue,index})
+ note('Следующим играет «'+track.title+'»')
+}
 export function reshuffle(){save({queue:[...s.queue.slice(0,s.index+1),...mix(s.queue.slice(s.index+1),s.mode,s.history)]});note('Остаток очереди перемешан')}
 export function reorder(a,b){
  if(a<=s.index||b<=s.index||a>=s.queue.length||b>=s.queue.length)return

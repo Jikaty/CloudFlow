@@ -1,6 +1,6 @@
 const {_electron}=require('playwright-core'),path=require('path'),fs=require('fs'),assert=require('node:assert/strict')
 const profile=fs.mkdtempSync(path.resolve('../qa-scroll-'))
-const launch=()=>_electron.launch({executablePath:path.resolve('../bundle060/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu'],timeout:15000})
+const launch=()=>_electron.launch({executablePath:path.resolve('../bundle071/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu'],timeout:15000})
 ;(async()=>{
 let app=await launch()
 try{
@@ -15,7 +15,8 @@ try{
     return tracks.length
  })
  await page.reload()
- await page.getByRole('button',{name:'Мне нравится',exact:true}).click()
+ await page.getByRole('button',{name:'Моя музыка',exact:true}).click()
+ await page.locator('.filters button').nth(1).click()
  await page.locator('.row').first().waitFor()
  for(const pos of [0,.5,1,.05,1]){
     await page.locator('article').evaluate((a,r)=>a.scrollTop=a.scrollHeight*r,pos)
@@ -40,3 +41,6 @@ try{
  console.log('restart, search and virtual list PASS')
 }finally{await app.close()}
 })().catch(err=>{console.error(err);process.exit(1)})
+
+
+

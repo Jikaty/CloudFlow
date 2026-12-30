@@ -1,6 +1,6 @@
 const { _electron }=require('playwright-core'),path=require('path'),fs=require('fs'),assert=require('assert')
 ;(async()=>{
-let app=await _electron.launch({executablePath:path.resolve('../bundle060/CloudFlow.exe'),args:['--user-data-dir='+path.resolve('../qa'+Date.now()),'--mute-audio','--disable-gpu'],timeout:12000})
+let app=await _electron.launch({executablePath:path.resolve('../bundle071/CloudFlow.exe'),args:['--user-data-dir='+path.resolve('../qa'+Date.now()),'--mute-audio','--disable-gpu'],timeout:12000})
 try{
 let page=await app.firstWindow({timeout:7000})
 page.on('response',r=>{if(r.url().includes('audio/'))console.log(r.url(),r.status())});page.on('pageerror',e=>console.log(e.message))
@@ -34,6 +34,8 @@ await page.waitForTimeout(1000)
 console.log(await page.locator('.settings').innerText())
 }finally{await app.close()}
 })().catch(e=>{console.error(e);process.exit(1)})
+
+
 
 
 
