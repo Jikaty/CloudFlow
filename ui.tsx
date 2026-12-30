@@ -44,12 +44,31 @@ function Dashboard(){
  {Object.keys(s.history).length?<Rows rows={historyRows().slice(0,5)}/>:<div className="hint"><History size={22}/>Здесь появятся прослушанные треки</div>}</>
 }
 function historyRows(){return Object.keys(s.history).sort((a,b)=>s.history[b].last-s.history[a].last).map(id=>map.get(id)).filter(Boolean)}
-function Cover({t}){
- let I=t?(t.url?Cloud:Music2):Disc3
- return <div className="cover" style={t?{background:'linear-gradient(130deg,hsl('+(t.title.length*33%360)+' 55% 52%),#272434)'}:{}}><I size={22}/>{disk(t)&&t?.cover&&<img src={"flow://home/cover/"+(t.localId||t.id)} onError={e=>e.target.hidden=true}/>}</div>
+function Artwork({src,player}){
+ const ref=useRef(null)
+ useEffect(()=>{
+   const img=ref.current
+   if(player){img.src=src;return}
+   // Skip rows that scroll past before the list settles.
+   let timer
+   const observer=new IntersectionObserver(([entry])=>{
+     clearTimeout(timer)
+     if(entry.isIntersecting)timer=setTimeout(()=>{observer.disconnect();img.src=src},120)
+   },{rootMargin:'80px'})
+   observer.observe(img)
+   return ()=>{observer.disconnect();clearTimeout(timer)}
+ },[src,player])
+ return <img ref={ref} alt="" decoding="async" onError={e=>e.currentTarget.hidden=true}/>
 }
-function Info({t}){
- return <><Cover t={t}/><div className="info"><strong>{t?.title||'Ничего не играет'}</strong><span>{t?.artist||'CloudFlow'}</span></div></>
+function Cover({t,player}){
+ const I=t?(t.url?Cloud:Music2):Disc3
+ const local=disk(t)&&t.cover
+ const src=local?'flow://home/cover/'+(t.localId||t.id):t?.url?
+   'flow://home/art?url='+encodeURIComponent(t.url)+(offline()?'&offline=1':'')+(player?'&player=1':''):''
+ return <div className="cover" style={t?{background:'linear-gradient(130deg,hsl('+(t.title.length*33%360)+' 55% 52%),#272434)'}:{}}><I size={22}/>{src&&<Artwork key={src} src={src} player={player||local}/>}</div>
+}
+function Info({t,player=false}){
+ return <><Cover t={t} player={player}/><div className="info"><strong>{t?.title||'Ничего не играет'}</strong><span>{t?.artist||'CloudFlow'}</span></div></>
 }
 function Rows({rows,queue=false,playlist=null,picking=false}){
  const height=62,buffer=6,box=useRef(null)
@@ -231,7 +250,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.9.2 · Windows x64</p></div>
+ <p>CloudFlow 0.9.3 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
@@ -313,7 +332,7 @@ function Range({value,max,fn,label}){
 function Player(){
  let t=cur(),yes=t&&s.likes.includes(t.id)
  return <footer><div className="progress"><Range label="Позиция" value={s.pos} max={v.duration} fn={seek}/></div>
- <div className="track"><Info t={t}/>{t&&<Btn i={Heart} tip="Нравится" fn={()=>like(t.id)} active={yes} fill={yes}/>}</div>
+ <div className="track"><Info t={t} player/>{t&&<Btn i={Heart} tip="Нравится" fn={()=>like(t.id)} active={yes} fill={yes}/>}</div>
  <div className="controls">
  <Btn i={Shuffle} tip="Новый микс" fn={()=>start()}/><Btn i={SkipBack} tip="Назад" fill fn={()=>move(-1)}/>
  <Btn i={v.playing?Pause:Play} size={23} cls="round" fill tip={v.playing?'Пауза':'Слушать'} fn={toggle}/>
