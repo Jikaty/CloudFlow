@@ -12,7 +12,7 @@ import {Home,LibraryBig,Heart,History,ListMusic,Settings2,Search,Plus,Play,Pause
 import '@fontsource-variable/manrope'
 import './style.css'
 import {Wave} from './Wave'
-import {s,view as v,api,subscribe,snapshot,init,cur,map,update,save,go,add,paste,task,note,detachAudio,chooseAudio,importKind,like,remove,start,play,move,volume,seek,toggle,reshuffle,reorder} from './player'
+import {s,view as v,api,subscribe,snapshot,init,cur,map,update,save,go,add,paste,task,note,detachAudio,chooseAudio,importKind,like,remove,start,play,move,volume,seek,toggle,toggleShuffle,reshuffle,reorder} from './player'
 const names=['Главная','Все треки','Лайкнутые','История','Очередь','SoundCloud','На компьютере','Настройки','Коллекция','Обзор','Офлайн-копии']
 const icons=[Home,Music2,Heart,History,ListMusic,Cloud,Folder,Settings2,LibraryBig,Compass,HardDrive]
 const open=dialog=>update({dialog})
@@ -317,7 +317,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.13.3 · Windows x64</p></div>
+ <p>CloudFlow 0.13.4 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
@@ -419,7 +419,7 @@ function Player(){
   <div className="progress"><Range label="Позиция" value={s.pos} max={length} fn={seek}/></div>
   <div className="track"><Info t={t} player/></div>
   <div className="controls">
-   <Btn i={Shuffle} tip="Новый микс" fn={()=>start()}/>
+   <Btn i={Shuffle} tip={s.shuffle?'Перемешивание включено':'Перемешивание'} pressed={s.shuffle} active={s.shuffle} fn={toggleShuffle}/>
    <Btn i={SkipBack} tip="Назад" disabled={!t} fill fn={()=>move(-1)}/>
    <Btn i={v.playing?Pause:Play} size={23} cls="round" fill tip={v.playing?'Пауза':'Слушать'} fn={toggle}/>
    <Btn i={SkipForward} tip="Далее" disabled={!t} fill fn={()=>move(1)}/>
