@@ -1,0 +1,125 @@
+import {app,BrowserWindow,session,protocol,dialog,ipcMain,net,shell,nativeImage} from 'electron'
+import {DatabaseSync} from 'node:sqlite'
+import path from 'node:path'
+import fs from 'node:fs'
+import {pathToFileURL} from 'node:url'
+import {randomUUID} from 'node:crypto'
+import {proxy,collect,links} from './core.mjs'
+let win,db,ses,files=new Map()
+app.setName('CloudFlow')
+protocol.registerSchemesAsPrivileged([{scheme:'flow',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,corsEnabled:true}}])
+const read=(key,def)=>JSON.parse(db.prepare('SELECT value FROM kv WHERE key=?').get(key)?.value||'null')??def
+function save(key,v){db.prepare('INSERT OR REPLACE INTO kv VALUES (?,?)').run(key,JSON.stringify(v))}
+const home='flow://home/index.html'
+function route(name,fn){ipcMain.handle(name,async(e,...args)=>{
+ if(e.senderFrame?.url!==home||e.sender!==win.webContents)throw Error('Нет доступа')
+ return fn(...args)
+})}
+async function request(url,opts={}){
+ let res=await ses.fetch(url,{...opts,redirect:'error',signal:AbortSignal.timeout(18000)})
+ if(!res.ok)throw Error('SoundCloud · HTTP '+res.status+(res.status===401?' · проверь ключи доступа':''))
+ return res
+}
+async function sync({token,client,secret,profile}){
+ if(!token){
+  if(!client||!secret||!profile)throw Error('Нужны профиль, Client ID и Client Secret')
+  let r=await request('https://secure.soundcloud.com/oauth/token',{method:'POST',headers:{Authorization:'Basic '+Buffer.from(client+':'+secret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=client_credentials'})
+  token=(await r.json()).access_token
+ }
+ let api=async p=>{
+   let u=new URL(p,'https://api.soundcloud.com')
+   for(let i=0;i<5;i++){
+    if(u.origin!=='https://api.soundcloud.com')throw Error('Неверный адрес API')
+    let r=await ses.fetch(u.href,{headers:{Authorization:'OAuth '+token,Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(20000)})
+    if(r.status>=300&&r.status<400&&r.headers.get('location')){u=new URL(r.headers.get('location'),u);continue}
+    if(!r.ok)throw Error('SoundCloud API · HTTP '+r.status+' · проверь профиль и доступ')
+    return r.json()
+   }
+   throw Error('Ошибка перенаправления API')
+ }
+ return collect(api,profile)
+}
+const exts=['mp3','wav','ogg','m4a','aac','flac','opus','webm']
+async function importFiles(kind){
+ let folder=kind==='folder',list=kind==='list'
+ let r=await dialog.showOpenDialog(win,{properties:folder?['openDirectory']:['openFile','multiSelections'],filters:folder?[]:[{name:list?'Списки':'Аудио',extensions:list?['txt','csv','json','html','m3u','m3u8']:exts}]})
+ if(r.canceled)return null
+ if(list)return links(r.filePaths.map(f=>fs.readFileSync(f,'utf8')).join('\n'))
+ let paths=folder?(await fs.promises.readdir(r.filePaths[0],{recursive:true,withFileTypes:true})).filter(d=>d.isFile()).map(d=>path.join(d.parentPath,d.name)):r.filePaths
+ let rows=[],{parseFile}=await import('./metadata.mjs'),index=new Map([...files].map(([id,f])=>[f,id]))
+ for(let f of paths){
+  if(!exts.includes(path.extname(f).slice(1).toLowerCase()))continue
+  let id=index.get(f)||randomUUID(),meta
+  try{meta=await parseFile(f)}catch{}
+  const picture=meta?.common.picture?.[0]?.data
+  if(picture&&picture.length<12000000){
+   try{
+    const cover=nativeImage.createFromBuffer(Buffer.from(picture))
+    if(!cover.isEmpty())db.prepare('INSERT OR REPLACE INTO covers VALUES (?,?)').run(id,cover.resize({width:128}).toJPEG(85))
+   }catch{}
+  }
+  let bits=path.parse(f).name.split(' - '), artist=bits.length>1?bits.shift():'На компьютере'
+  rows.push({id,cover:!!picture,title:meta?.common.title||bits.join(' - '),artist:meta?.common.artist||artist,duration:meta?.format.duration||0})
+  index.set(f,id)
+ }
+ for(let [f,id] of index)if(!files.has(id)&&!readRemoved.has(id))files.set(id,f)
+ save('files',[...files])
+ return rows
+}
+const readRemoved=new Set()
+if(!app.requestSingleInstanceLock())app.quit()
+else app.whenReady().then(async()=>{
+ app.on('second-instance',()=>{if(win){win.restore();win.focus()}})
+ db=new DatabaseSync(path.join(app.getPath('userData'),'player.sqlite'))
+ db.exec('CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY,value TEXT)')
+ db.exec('CREATE TABLE IF NOT EXISTS covers(id TEXT PRIMARY KEY,value BLOB)')
+ files=new Map(read('files',[]))
+ ses=session.defaultSession
+ ses.setPermissionRequestHandler((wc,p,cb)=>cb(false))
+ ses.setPermissionCheckHandler(()=>false)
+ ses.on('will-download',e=>e.preventDefault())
+ let settings=read('proxy',{mode:'system',host:'127.0.0.1',port:1080})
+ await ses.setProxy(proxy(settings))
+ ses.protocol.handle('flow',async req=>{
+  let u=new URL(req.url),f=u.pathname.slice(1)
+  if(u.hostname==='home'&&f.startsWith('cover/')&&files.has(f.slice(6))){
+   const row=db.prepare('SELECT value FROM covers WHERE id=?').get(f.slice(6))
+   return row?new Response(row.value,{headers:{'Content-Type':'image/jpeg'}}):new Response(null,{status:204})
+  }
+  if(u.hostname==='home'&&f.startsWith('audio/')&&files.has(f.slice(6))){
+    let file=files.get(f.slice(6))
+    return net.fetch(pathToFileURL(file).href,{headers:req.headers})
+  }
+  if(!(u.hostname==='home'&&/^(index\.html|ui\.(js|css)|manrope-[\w-]+\.woff2|icon\.png)$/.test(f)||u.hostname==='bridge'&&/^widget\.(html|js)$/.test(f)))return new Response('',{status:404})
+  return net.fetch(pathToFileURL(path.join(__dirname,f)).href)
+ })
+ win=new BrowserWindow({width:1320,height:850,minWidth:970,minHeight:690,backgroundColor:'#101011',titleBarStyle:'hidden',titleBarOverlay:{color:'#101011',symbolColor:'#c8c8ca',height:38},icon:path.join(__dirname,'icon.png'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,autoplayPolicy:'no-user-gesture-required'}})
+ win.removeMenu()
+ win.webContents.setWindowOpenHandler(({url})=>{if(/^https:\/\/(www\.)?soundcloud\.com\//.test(url))shell.openExternal(url);return {action:'deny'}})
+ win.webContents.on('will-navigate',e=>e.preventDefault())
+ route('read',()=>({state:{...read('state',{}),pos:read('pos',0)},settings}))
+ route('position',n=>save('pos',n))
+ route('save',s=>{
+  let ids=new Set(s.tracks.map(t=>t.id))
+  db.exec('BEGIN')
+  try{
+   save('state',s);save('pos',s.pos)
+   for(let k of files.keys())if(!ids.has(k)){
+     files.delete(k);readRemoved.add(k)
+     db.prepare('DELETE FROM covers WHERE id=?').run(k)
+   }
+   save('files',[...files])
+   db.exec('COMMIT')
+  }catch(e){db.exec('ROLLBACK');throw e}
+ })
+ route('import',importFiles)
+ route('sync',sync)
+ route('proxy',async p=>{await ses.setProxy(proxy(p));await ses.closeAllConnections();save('proxy',p);settings=p})
+ route('check',async()=>{let t=Date.now();await request('https://w.soundcloud.com/player/api.js');return Date.now()-t})
+ route('open',url=>{if(links(url)[0]?.url===url)return shell.openExternal(url)})
+ win.webContents.on('before-input-event',(e,k)=>{if(k.type==='keyDown'&&k.key.startsWith('Media'))win.webContents.send('key',k.key)})
+ await win.loadURL(home)
+})
+app.on('window-all-closed',()=>app.quit())
+
+
