@@ -1,6 +1,6 @@
 Unicode true
 Name "CloudFlow"
-OutFile "..\outputs\CloudFlow-0.13.5-Setup.exe"
+OutFile "..\outputs\CloudFlow-0.13.6-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\CloudFlow"
 Icon "app.ico"

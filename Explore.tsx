@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {Heart,ListPlus,Cloud,ExternalLink,ArrowLeft,Radio,Shuffle,ChevronRight,Music2,Download,X} from 'lucide-react'
 import {s,view as v,api,map,save,update,task,note,go,like,start,offline,checks,cancelChecks,inspectLikes,keepTrack,refreshLikes,startDownload,cancelDownload} from './player'
-import {uniqueTracks,status,statuses} from './catalog.mjs'
+import {uniqueTracks} from './catalog.mjs'
 import {disk,mergeLibrary} from './library.mjs'
 import {mix} from './core.mjs'
 
@@ -54,15 +54,17 @@ export function ApiSettings(){
 
 export function Availability(){
  const rows=s.likes.map(id=>map.get(id)).filter(Boolean)
- const counts=statuses(rows,checks,disk)
- const [filter,set]=useState('allowed'),[limit,show]=useState(30)
- const list=rows.filter(t=>status(t,checks,disk)===filter)
+ const local=rows.filter(t=>disk(t))
+ const missing=rows.filter(t=>!disk(t))
+ const groups={local,missing}
+ const [filter,set]=useState(local.length?'local':'missing'),[limit,show]=useState(30)
+ const list=groups[filter]
  const configured=v.account.configured
  return <>
   <h1>Офлайн <span>{rows.length}</span></h1>
-  <p>Лайки в CloudFlow · наличие файла на ПК и разрешение автора на сайте SoundCloud</p>
-  <div className="scNumbers">{Object.entries({local:'На компьютере',allowed:'Можно скачать на сайте',denied:'Загрузка отключена',unknown:'Не проверено'}).map(([k,label])=>
-   <button key={k} aria-pressed={k===filter} onClick={()=>{set(k);show(30)}}><strong>{counts[k]}</strong>{label}</button>)}</div>
+  <p>Лайкнутые треки и их локальные копии</p>
+  <div className="scNumbers">{Object.entries({local:'На компьютере',missing:'Без файла'}).map(([k,label])=>
+   <button key={k} aria-pressed={k===filter} onClick={()=>{set(k);show(30)}}><strong>{groups[k].length}</strong>{label}</button>)}</div>
   <div className="flex">
    {!configured?<button className="yellow" onClick={()=>go('Настройки')}>Настроить API</button>:v.checkCount?
     <button className="pill" onClick={cancelChecks}>Остановить · осталось {v.checkCount}</button>:
@@ -70,10 +72,10 @@ export function Availability(){
    <label><input disabled={!configured} type="checkbox" checked={!!s.autoCheck} onChange={()=>save({autoCheck:!s.autoCheck})}/> Проверять новые лайки</label>
    <button className="pill" onClick={()=>update({page:'Лайкнутые',query:'',showTools:true})}>Папки и копии</button>
   </div>
-  <p role="status">{offline()?'Офлайн · проверка приостановлена':v.checkMessage||'Статусы разрешений действуют до выхода. Кнопка «Сохранить офлайн» умеет скачать трек автоматически или привязать файл с компьютера.'}</p>
+  <p role="status">{offline()?'Офлайн · проверка приостановлена':v.checkMessage||'Выбери «Без файла», чтобы сохранить трек или привязать файл с компьютера.'}</p>
   {list.slice(0,limit).map(t=><div className="scLine" key={t.id}>
    <Music2 size={19}/><div className="info"><strong>{t.title}</strong><span>{t.artist}</span></div>
-   {disk(t)?<button className="pill" onClick={()=>start(list,false,list.indexOf(t))}>Слушать</button>:t.url&&<button className="pill" onClick={()=>update({dialog:'Сохранить офлайн',download:t.url})}>{filter==='allowed'?'Сохранить офлайн':'Варианты сохранения'}</button>}
+   {disk(t)?<button className="pill" onClick={()=>start(list,false,list.indexOf(t))}>Слушать</button>:t.url&&<button className="pill" onClick={()=>update({dialog:'Сохранить офлайн',download:t.url})}>{checks.get(t.url)===true?'Сохранить офлайн':'Варианты сохранения'}</button>}
   </div>)}
   {!list.length&&<p>В этой группе пока нет треков.</p>}
   {list.length>limit&&<button className="pill" onClick={()=>show(limit+30)}>Показать ещё</button>}
