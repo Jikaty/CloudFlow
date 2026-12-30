@@ -1,6 +1,12 @@
 Unicode true
 Name "CloudFlow"
-OutFile "..\outputs\CloudFlow-0.13.7-Setup.exe"
+OutFile "..\outputs\CloudFlow-1.0.0-Setup.exe"
+VIProductVersion "1.0.0.0"
+VIAddVersionKey "ProductName" "CloudFlow"
+VIAddVersionKey "FileDescription" "CloudFlow Setup"
+VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "ProductVersion" "1.0.0"
+VIAddVersionKey "LegalCopyright" "Copyright 2026 Jikaty"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\CloudFlow"
 Icon "app.ico"
@@ -18,6 +24,7 @@ WriteUninstaller "$INSTDIR\Uninstall.exe"
 CreateShortcut "$SMPROGRAMS\CloudFlow.lnk" "$INSTDIR\CloudFlow.exe"
 CreateShortcut "$DESKTOP\CloudFlow.lnk" "$INSTDIR\CloudFlow.exe"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudFlow" "DisplayName" "CloudFlow"
+WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudFlow" "DisplayVersion" "1.0.0"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudFlow" "DisplayIcon" "$INSTDIR\CloudFlow.exe"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudFlow" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd

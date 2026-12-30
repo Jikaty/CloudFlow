@@ -1,6 +1,6 @@
 {
   "name": "cloudflow",
-  "version": "0.13.7",
+  "version": "1.0.0",
   "description": "CloudFlow для Windows",
   "license": "PolyForm-Noncommercial-1.0.0",
   "private": true,
