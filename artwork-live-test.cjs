@@ -1,6 +1,6 @@
 const {_electron}=require('playwright-core'),path=require('path'),fs=require('fs'),assert=require('node:assert/strict')
 const profile=fs.mkdtempSync(path.resolve('../qa-art-'))
-const launch=()=>_electron.launch({executablePath:path.resolve('../bundle093/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu']})
+const launch=()=>_electron.launch({executablePath:path.resolve('../bundle094/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu']})
 ;(async()=>{
  let app=await launch()
  try{
@@ -21,10 +21,11 @@ const launch=()=>_electron.launch({executablePath:path.resolve('../bundle093/Clo
   })
   await page.reload()
   const check=async()=>{
+   await page.waitForFunction(()=>document.querySelector('.row time')?.textContent==='3:33',null,{timeout:12000})
    await page.waitForFunction(()=>['footer','.row'].every(s=>document.querySelector(s+' .cover img')?.naturalWidth===128),null,{timeout:14000})
   }
   try{await check()}finally{console.log(await app.evaluate(()=>global.calls))}
-  assert.equal((await app.evaluate(()=>global.calls)).length,2)
+  assert.equal((await app.evaluate(()=>global.calls.filter(u=>u.includes('oembed')||u.includes('sndcdn')))).length,2)
   await page.evaluate(async()=>{await window.flow.offline(true);const {state}=await window.flow.read();await window.flow.save({...state,offline:true})})
   await app.close()
   app=await launch()

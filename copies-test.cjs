@@ -1,7 +1,7 @@
 const {_electron}=require('playwright-core'),path=require('path'),fs=require('fs'),assert=require('node:assert/strict')
 ;(async()=>{
 let root=fs.mkdtempSync(path.resolve('../monitor-')),profile=path.resolve('../qaOffline'+Date.now())
-const launch=()=>_electron.launch({executablePath:path.resolve('../bundle093/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu'],timeout:12000})
+const launch=()=>_electron.launch({executablePath:path.resolve('../bundle094/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu'],timeout:12000})
 let app=await launch()
 try{
 let page=await app.firstWindow({timeout:8000})
@@ -25,7 +25,7 @@ await page.evaluate(async n=>{
  await window.flow.save({...state,tracks,likes:tracks.slice(0,n).map(t=>t.id),autoSync:false,offline:true})
 },count)
 await page.reload()
-const likes=async()=>{await click('Моя музыка');await page.locator('.filters button').nth(1).click()}
+const likes=async()=>{await click('Лайкнутые');await page.locator('.likeTools summary').click()}
 await likes()
 await click('Подключить папку')
 await page.getByText('Скопировать доступные · 846',{exact:true}).waitFor({timeout:60000})

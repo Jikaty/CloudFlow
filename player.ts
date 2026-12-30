@@ -30,7 +30,7 @@ export async function init(){
  api.importStatus(({state,count=0,rows=[],background=false})=>{
    if(state==='starting'){
      imported=[]
-     if(!background)go('Мне нравится')
+     if(!background)go('Лайкнутые')
      update({transferring:true,transferText:background?'Проверяю новые лайки…':'Загружаю лайки в фоне…'})
      return
    }
@@ -83,7 +83,7 @@ export function add(rows){
  if(!rows)return
  if(!rows.length)return note('Не найдено треков. Проверь формат файлов или ссылки.')
  const old=map.size
- save(mergeLibrary(s,rows));go('Моя музыка');note('Добавлено треков: '+(map.size-old)+' · Всего: '+map.size)
+ save(mergeLibrary(s,rows));go('Все треки');note('Добавлено треков: '+(map.size-old)+' · Всего: '+map.size)
 }
 export function detachAudio(id){
  const track=map.get(id)
@@ -282,7 +282,16 @@ function tick(time){
 audio.onplaying=started
 audio.ontimeupdate=()=>{if(audio.hasAttribute('src')&&view.loaded&&!view.widget)tick(audio.currentTime)}
 audio.onpause=()=>{if(!view.widget&&audio.paused){update({playing:false});api.position(s.pos)}}
-audio.ondurationchange=()=>{if(isFinite(audio.duration))update({duration:audio.duration})}
+function rememberDuration(value){
+ if(!view.loaded||!cur()||!Number.isFinite(value)||value<=0)return
+ const track=cur()
+ if(!track.duration){
+   track.duration=value
+   save()
+ }
+ update({duration:value})
+}
+audio.ondurationchange=()=>{if(!view.widget&&audio.hasAttribute('src'))rememberDuration(audio.duration)}
 audio.onended=()=>move(1,true)
 window.addEventListener('message',e=>{
  if(e.origin!=='flow://bridge'||!e.source||e.source!==document.querySelector('#widget')?.contentWindow)return
@@ -292,7 +301,7 @@ window.addEventListener('message',e=>{
  if(type==='play')started()
  if(type==='pause')update({playing:false})
  if(type==='time'&&Number.isFinite(value))tick(value)
- if(type==='duration'&&Number.isFinite(value))update({duration:value})
+ if(type==='duration'&&view.widget)rememberDuration(value)
  if(type==='end')move(1,true)
 })
 export function start(rows=s.tracks,shuffle=true,index=0){

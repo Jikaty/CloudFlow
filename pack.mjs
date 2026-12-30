@@ -3,7 +3,7 @@ import * as R from 'resedit'
 import * as fs from 'node:fs'
 import ico from 'png-to-ico'
 import {createPackage} from '@electron/asar'
-const root='../bundle093'
+const root='../bundle094'
 fs.cpSync('../runtime',root,{recursive:true,filter:f=>!['electron.exe','default_app.asar'].includes(f.split(/[\\/]/).at(-1))})
 const exe=PE.NtExecutable.from(fs.readFileSync('../runtime/electron.exe'),{ignoreCert:true})
 const res=PE.NtExecutableResource.from(exe)
@@ -12,8 +12,8 @@ fs.writeFileSync('../app.ico',data)
 const icons=R.Data.IconFile.from(data)
 for(let group of R.Resource.IconGroupEntry.fromEntries(res.entries))R.Resource.IconGroupEntry.replaceIconsForResource(res.entries,group.id,group.lang,icons.icons.map(i=>i.data))
 for(let vi of R.Resource.VersionInfo.fromEntries(res.entries)){
- vi.setFileVersion(0,9,3,0,1033)
- vi.setProductVersion(0,9,3,0,1033)
+ vi.setFileVersion(0,9,4,0,1033)
+ vi.setProductVersion(0,9,4,0,1033)
  vi.setStringValues({lang:1033,codepage:1200},{FileDescription:'CloudFlow',ProductName:'CloudFlow',CompanyName:'CloudFlow',OriginalFilename:'CloudFlow.exe',InternalName:'CloudFlow'})
  vi.outputToResourceEntries(res.entries)
 }

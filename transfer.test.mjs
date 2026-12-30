@@ -49,12 +49,13 @@ test('end-to-end import IPC on synthetic SoundCloud page, including final buffer
  await ui.exports.init()
  routes.importSite()
  await complete
- assert.equal(ui.exports.view.page,'Мне нравится')
+ assert.equal(ui.exports.view.page,'Лайкнутые')
  assert.equal(ui.exports.view.transferring,false)
  let s=JSON.parse(db.prepare('SELECT value FROM kv').get().value)
  assert.deepEqual(s.tracks.map(t=>t.title),['First','Second'])
  assert.deepEqual(s.likes,['https://soundcloud.com/abc/first','https://soundcloud.com/abc/second'])
  db.close()
 })
+
 
 

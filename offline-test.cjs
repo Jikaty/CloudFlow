@@ -1,7 +1,7 @@
 const {_electron}=require('playwright-core'),path=require('path'),fs=require('fs'),assert=require('node:assert/strict')
 ;(async()=>{
 let root=fs.mkdtempSync(path.resolve('../monitor-')),profile=path.resolve('../qaOffline'+Date.now())
-const launch=()=>_electron.launch({executablePath:path.resolve('../bundle093/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu'],timeout:12000})
+const launch=()=>_electron.launch({executablePath:path.resolve('../bundle094/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu'],timeout:12000})
 let app=await launch()
 try{
 let page=await app.firstWindow({timeout:8000})
@@ -23,7 +23,7 @@ fs.writeFileSync(a,wav)
 fs.mkdirSync(path.join(root,'Nested'))
 fs.writeFileSync(path.join(root,'Nested','Test - Gamma.wav'),wav)
 await page.getByText(/На диске 2 из 3/).waitFor({timeout:18000})
-await click('Моя музыка')
+await click('Главная');await click('Все треки')
 assert.equal(await page.locator('.row').count(),3)
 assert.equal(await page.locator('.available').count(),2)
 await page.locator('.row .track').first().click()

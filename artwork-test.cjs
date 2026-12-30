@@ -1,7 +1,7 @@
 const {_electron}=require('playwright-core'),path=require('path'),fs=require('fs'),assert=require('node:assert/strict')
 const profile=fs.mkdtempSync(path.resolve('../qa-art-list-'))
 ;(async()=>{
- const app=await _electron.launch({executablePath:path.resolve('../bundle093/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu']})
+ const app=await _electron.launch({executablePath:path.resolve('../bundle094/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu']})
  try{
   const page=await app.firstWindow()
   await page.locator('.hero').waitFor()
@@ -11,6 +11,7 @@ const profile=fs.mkdtempSync(path.resolve('../qa-art-list-'))
    global.stats={calls:[],peak:0}
    ses.fetch=async(url,o)=>{
     if(!String(url).startsWith('https:'))return fetch(url,o)
+    if(url.startsWith('https://soundcloud.com/test/'))return new Response(null,{status:404})
     global.stats.calls.push(url)
     global.stats.peak=Math.max(global.stats.peak,++active)
     await new Promise(r=>setTimeout(r,40))
@@ -31,7 +32,7 @@ const profile=fs.mkdtempSync(path.resolve('../qa-art-list-'))
   await page.reload()
   const wait=fn=>page.waitForFunction(fn,null,{timeout:6000})
   await wait(()=>document.querySelector('footer .cover img')?.hidden)
-  await page.getByRole('button',{name:'Моя музыка',exact:true}).click()
+  await page.getByRole('button',{name:'Лайкнутые',exact:true}).click()
   await wait(()=>document.querySelectorAll('.row .cover img')[1]?.naturalWidth===128)
   const stats=()=>app.evaluate(()=>global.stats)
   assert((await stats()).calls.length<30)

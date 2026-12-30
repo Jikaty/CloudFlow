@@ -1,6 +1,6 @@
 const { _electron }=require('playwright-core'),path=require('path'),assert=require('assert')
 ;(async()=>{
-let app=await _electron.launch({executablePath:path.resolve('../bundle093/CloudFlow.exe'),args:['--user-data-dir='+path.resolve('../qaweb'+Date.now()),'--mute-audio','--disable-gpu'],timeout:12000})
+let app=await _electron.launch({executablePath:path.resolve('../bundle094/CloudFlow.exe'),args:['--user-data-dir='+path.resolve('../qaweb'+Date.now()),'--mute-audio','--disable-gpu'],timeout:12000})
 try{
 let page=await app.firstWindow({timeout:7000})
 page.on('pageerror',e=>console.log(e.message))
@@ -24,6 +24,7 @@ console.log(page.frames().map(f=>f.url()),await page.locator('footer').innerText
 assert.deepStrictEqual(await bounds(),before)
 assert(await page.locator('#widget').isHidden())
 assert.equal(await page.locator('#widget').count(),1)
+assert.equal(await page.locator('.row time').first().innerText(),'2:42')
 const bridge=page.frames().find(f=>f.url().includes('bridge'))
 await page.getByLabel('Позиция').press('ArrowRight')
 await page.locator('footer input[aria-label="Громкость"]').press('ArrowLeft')

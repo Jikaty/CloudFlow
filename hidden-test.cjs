@@ -1,6 +1,6 @@
 const {_electron}=require('playwright-core'),path=require('path'),fs=require('fs'),assert=require('node:assert/strict')
 ;(async()=>{
- const app=await _electron.launch({executablePath:path.resolve('../bundle093/CloudFlow.exe'),args:['--user-data-dir='+fs.mkdtempSync(path.resolve('../qa-hidden-')),'--mute-audio','--disable-gpu'],timeout:15000})
+ const app=await _electron.launch({executablePath:path.resolve('../bundle094/CloudFlow.exe'),args:['--user-data-dir='+fs.mkdtempSync(path.resolve('../qa-hidden-')),'--mute-audio','--disable-gpu'],timeout:15000})
  try{
  const page=await app.firstWindow()
  page.setDefaultTimeout(8000)
@@ -13,7 +13,7 @@ const {_electron}=require('playwright-core'),path=require('path'),fs=require('fs
    partition.protocol.handle('https',req=>new Response('<html><body><main><ul>'+Array.from({length:global.fixtureCount},(_,i)=>'<li><a href="/abc">Artist</a><a href="/abc/test-'+i+'">Test '+i+'</a></li>').reverse().join('')+'</ul></main></body></html>',{headers:{'content-type':'text/html'}}))
  })
  const click=name=>page.getByRole('button',{name,exact:true}).first().click()
- await click('Моя музыка');await page.locator('.filters button').nth(1).click()
+ await click('Лайкнутые');
  await click('Перенести лайки')
  await page.locator('.row').first().waitFor()
  await page.getByText(/Перенос завершён/).first().waitFor({timeout:17000})
@@ -31,7 +31,7 @@ const {_electron}=require('playwright-core'),path=require('path'),fs=require('fs
  })
  await page.reload()
  await page.locator('.network').waitFor()
- await click('Моя музыка');await page.locator('.filters button').nth(1).click()
+ await click('Лайкнутые');
  await page.getByText('Test 8',{exact:true}).waitFor()
  assert.equal(await page.locator('.row').count(),9)
  assert.equal(await app.evaluate(()=>global.visibleCount),1)

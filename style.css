@@ -113,11 +113,11 @@ header{gap:12px}.search{margin-right:auto;min-width:120px}.network{padding-inlin
 .windowList{position:relative;overflow-anchor:none}
 .windowList>.row{position:absolute;left:0;right:0;box-sizing:border-box}
 .windowList .track em{width:38px;flex-shrink:0}
-.filters{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0 0 20px}
-.filters button{background:#242427;color:#c6c6ce;border-radius:22px;padding:9px 15px;gap:9px;font-weight:700}
-.filters button:hover{background:#353539}
-.filters button[aria-pressed=true]{background:#fafafa;color:#151518}
-.filters span{opacity:.68;font-variant-numeric:tabular-nums;font-size:12px}
+
+
+
+
+
 .right .queueCount{font-size:12px;gap:5px;border-radius:14px;padding:7px}
 .queueLabel{color:#babac2}
 .modal .flex{flex-wrap:wrap}
@@ -138,3 +138,13 @@ header{gap:12px}.search{margin-right:auto;min-width:120px}.network{padding-inlin
 .copies label{display:flex;align-items:center;gap:6px;font-size:14px}
 .copies input{accent-color:var(--yellow)}
 .copies button[aria-pressed=true]{color:var(--yellow)}
+.allTracks,.likeTools summary{color:#c6c6ce;font-weight:650;font-size:13px;cursor:pointer}
+.allTracks:hover,.likeTools summary:hover,.more:hover{color:var(--yellow)}
+.likeTools{margin:0 0 16px}
+.likeTools summary{width:fit-content;padding:6px 0}
+.trackMenu{position:fixed;inset:auto;margin:0;padding:6px;background:#242427;border:1px solid #ffffff16;border-radius:15px;box-shadow:0 12px 36px #0009;color:#f7f7f8;min-width:225px}
+.trackMenu button{width:100%;padding:11px 13px;border-radius:10px;justify-content:flex-start;gap:12px;font-size:14px}
+.trackMenu button svg{color:#b4b4ba}
+.trackMenu button:hover:not(:disabled),.trackMenu button:focus-visible{background:#ffffff0d;outline:none}
+.trackMenu button:hover:not(:disabled) svg,.trackMenu button:focus-visible svg{color:var(--yellow)}
+.trackMenu button:disabled{opacity:.45}

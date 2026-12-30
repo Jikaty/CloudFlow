@@ -1,7 +1,7 @@
 const {_electron}=require('playwright-core'),path=require('path'),fs=require('fs'),assert=require('node:assert/strict')
 const profile=fs.mkdtempSync(path.resolve('../qa-home-'))
 ;(async()=>{
- const app=await _electron.launch({executablePath:path.resolve('../bundle093/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu']})
+ const app=await _electron.launch({executablePath:path.resolve('../bundle094/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu']})
  try{
   assert.equal(path.resolve(await app.evaluate(({app})=>app.getPath('userData'))),profile)
   const page=await app.firstWindow()
@@ -17,7 +17,7 @@ const profile=fs.mkdtempSync(path.resolve('../qa-home-'))
   await page.locator('.hero img').evaluate(img=>img.decode())
   const times=[]
   for(let i=0;i<7;i++){
-   await page.getByRole('button',{name:'Моя музыка',exact:true}).click()
+   await page.getByRole('button',{name:'Лайкнутые',exact:true}).click()
    await page.locator('.row').first().waitFor()
    await page.waitForTimeout(300)
    times.push(await page.evaluate(async()=>{

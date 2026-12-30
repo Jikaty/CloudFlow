@@ -8,6 +8,7 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {networkInterfaces} from 'node:os'
 import {proxy,collect,links} from './core.mjs'
+import {durations} from './durations'
 import {artwork} from './artwork'
 import {copies} from './copies'
 import {folders} from './folders'
@@ -99,6 +100,8 @@ else app.whenReady().then(async()=>{
  ses.on('will-download',e=>e.preventDefault())
  let settings=read('proxy',{mode:'system',host:'127.0.0.1',port:1080})
  await ses.setProxy(proxy(settings))
+ const lengths=durations(db,ses,()=>offline)
+ route('duration',lengths.get)
  const art=artwork(db,ses,()=>offline)
  ses.protocol.handle('flow',async req=>{
   let u=new URL(req.url),f=u.pathname.slice(1)
@@ -150,10 +153,10 @@ else app.whenReady().then(async()=>{
  },isOffline:()=>offline})
  route('offline',async value=>{
    offline=!!value
-   if(offline){art.cancel();shutdown();await ses.closeAllConnections()}
+   if(offline){art.cancel();lengths.cancel();shutdown();await ses.closeAllConnections()}
    return offline
  })
- route('proxy',async p=>{art.cancel();await ses.setProxy(proxy(p));await applySite(p);await ses.closeAllConnections();save('proxy',p);settings=p})
+ route('proxy',async p=>{art.cancel();lengths.cancel();await ses.setProxy(proxy(p));await applySite(p);await ses.closeAllConnections();save('proxy',p);settings=p})
  route('check',async()=>{
   const checks=await Promise.all([
     ['Сайт','https://soundcloud.com/'],
