@@ -1,7 +1,7 @@
 import {links} from './core.mjs'
 import {mergeLibrary} from './library.mjs'
 
-// Standalone reader for the rendered Likes tab. Runs only after an explicit import.
+// Only reads the rendered Likes page in the account's existing browser partition.
 export function readLikesPage(first){
  if(location.origin!=='https://soundcloud.com'||!/^\/you\/likes\/?$/.test(location.pathname))return null
  const root=document.querySelector('.collectionSection__content, .collectionWrapper__content, .collectionSection, .collectionWrapper')||
@@ -60,15 +60,21 @@ export function importBatch(state,rows,ids){
  const likes=[...new Set([...ids,...merged.likes])]
  return {...merged,likes,webImportedAt:Date.now()}
 }
-export async function scanLikes({read,cancelled,report,delay=ms=>new Promise(r=>setTimeout(r,ms))}){
+export async function scanLikes({read,cancelled,report,known=null,delay=ms=>new Promise(r=>setTimeout(r,ms))}){
  const all=new Map()
+ let adjacent=0,matched=false
  let idle=0,stuck=0,last='',empty=0
  for(let pass=0;pass<15000&&!cancelled();pass++){
    const snap=await read(pass===0)
    if(!snap||cancelled())return {count:all.size,reason:'stopped'}
    const added=[]
    for(const row of normalizeRows(snap.rows)){
-     if(!all.has(row.id)){all.set(row.id,row);added.push(row)}
+     if(!all.has(row.id)){
+       all.set(row.id,row)
+       if(known?.has(row.id)){
+         if(++adjacent>=Math.min(5,known.size))matched=true
+       }else{adjacent=0;added.push(row)}
+     }
    }
    const pos=snap.top+'/'+snap.height
    const same=!added.length&&last===pos
@@ -77,6 +83,7 @@ export async function scanLikes({read,cancelled,report,delay=ms=>new Promise(r=>
    stuck=same?stuck+1:0
    empty=all.size?0:empty+1
    if(added.length||pass===0)report(added,all.size)
+   if(matched)return {count:all.size,reason:'end'}
    if(idle>=(snap.loading?28:10)&&all.size)return {count:all.size,reason:snap.loading?'partial':'end'}
    if(empty>30||stuck>32)return {count:all.size,reason:all.size?'partial':'empty'}
    await delay(snap.bottom||same?850:250)

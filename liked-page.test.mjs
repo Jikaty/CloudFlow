@@ -61,3 +61,13 @@ test('ten thousand links survive pagination without duplicate queue entries',asy
  assert.equal(result.count,10000)
  assert.equal(new Set(mix(ids,'random',{})).size,10000)
 })
+
+test('incremental check stops on a known group without loading the rest',async()=>{
+ const rows=Array.from({length:7},(_,i)=>({path:'/s/t-'+i,title:'Track '+i,artist:'Artist'}))
+ const known=new Set(normalizeRows(rows.slice(2)).map(t=>t.id))
+ let calls=0,added=[]
+ const result=await scanLikes({known,cancelled:()=>false,read:()=>{calls++;return {rows,bottom:false,top:200,height:10000}},report:batch=>added.push(...batch)})
+ assert.equal(calls,1)
+ assert.equal(result.reason,'end')
+ assert.deepEqual(added.map(t=>t.title),['Track 0','Track 1'])
+})

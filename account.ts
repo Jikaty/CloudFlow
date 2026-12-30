@@ -19,7 +19,7 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
  web.setPermissionRequestHandler((wc,p,cb)=>cb(false))
  web.setPermissionCheckHandler(()=>false)
  web.on('will-download',e=>e.preventDefault())
- function shutdown(){for(const w of [...windows])if(!w.isDestroyed())w.destroy()}
+ function shutdown(){stopTransfer();for(const w of [...windows])if(!w.isDestroyed())w.destroy()}
  win.on('closed',shutdown)
  function secure(w){
    windows.add(w);w.once('closed',()=>windows.delete(w))
@@ -46,42 +46,58 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
      if(items.length)Menu.buildFromTemplate(items).popup({window:w})
    })
  }
- let active=false,abort=false
+ let active=false,abort=false,worker=null
+ function stopTransfer(){
+   abort=true
+   if(worker&&!worker.isDestroyed())worker.destroy()
+ }
  function notify(data){
    if(!win.isDestroyed())win.webContents.send('importStatus',data)
  }
- async function transfer(){
+ async function transfer(background=false){
    if(active||isOffline())return
+   const state=read('state',{})
+   if(background&&(!state.webImportedAt||!state.autoSync))return
+   const known=background?new Set(state.webSeen||state.likes||[]):null
    active=true;abort=false
-   let count=0,buffer=[],sentAt=0
+   let count=0,buffer=[],sentAt=0,timeout,expired=false
+   const emit=data=>notify({...data,background})
    const send=(rows,n)=>{
      count=n
-     if(site&&!site.isDestroyed())site.setTitle('Перенос лайков · '+n+'  —  SoundCloud')
      buffer.push(...rows)
      if(!n||!sentAt||buffer.length>=100||Date.now()-sentAt>=2000){
-       notify({state:'reading',rows:buffer.splice(0),count})
+       emit({state:'reading',rows:buffer.splice(0),count})
        if(n)sentAt=Date.now()
      }
    }
-   notify({state:'starting'})
-   const isLikes=()=>site&&!site.isDestroyed()&&/^https:\/\/soundcloud\.com\/you\/likes\/?(?:[?#]|$)/.test(site.webContents.getURL())
+   emit({state:'starting'})
    try{
-     if(!isLikes())await show('likes')
-     if(!isLikes())return notify({state:'login',count})
-     const w=site
-     const cancelled=()=>abort||site!==w||!isLikes()||isOffline()||win.isDestroyed()
+     const w=worker=new BrowserWindow({width:1120,height:800,show:false,skipTaskbar:true,focusable:false,
+       webPreferences:{session:web,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,autoplayPolicy:'user-gesture-required',backgroundThrottling:false}})
+     w.webContents.setAudioMuted(true)
+     w.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+     w.webContents.on('will-navigate',(e,url)=>{if(!allowed(url))e.preventDefault()})
+     const isLikes=()=>!w.isDestroyed()&&/^https:\/\/soundcloud\.com\/you\/likes\/?(?:[?#]|$)/.test(w.webContents.getURL())
+     timeout=setTimeout(()=>{expired=true;stopTransfer()},35000)
+     await w.loadURL(pages.likes)
+     clearTimeout(timeout)
+     if(abort)return emit({state:expired?'error':'stopped',count})
+     if(!isLikes())return emit({state:'login',count})
+     const cancelled=()=>abort||!isLikes()||isOffline()||win.isDestroyed()
      const result=await scanLikes({
-       cancelled,report:send,
+       cancelled,report:send,known,
        read:first=>w.webContents.executeJavaScriptInIsolatedWorld(105,[{code:'('+readLikesPage.toString()+')('+first+')'}])
      })
-     notify({state:result.reason,count,rows:buffer.splice(0)})
-     if(!w.isDestroyed())w.setTitle('SoundCloud · Найдено треков: '+count)
-     if(count&&!win.isDestroyed())win.focus()
-   }catch{notify({state:count?'partial':'error',count,rows:buffer.splice(0)})}
-   finally{active=false}
+     emit({state:!abort&&!isLikes()?'login':result.reason,count,rows:buffer.splice(0)})
+   }catch{emit({state:abort&&!expired?'stopped':count?'partial':'error',count,rows:buffer.splice(0)})}
+   finally{
+     clearTimeout(timeout)
+     if(worker&&!worker.isDestroyed())worker.destroy()
+     worker=null;active=false
+   }
  }
- route('importSite',()=>{if(!isOffline())void transfer()})
- route('stopSite',()=>{abort=true})
+ route('importSite',(background=false)=>{if(!isOffline())void transfer(background===true)})
+ route('stopSite',stopTransfer)
  async function show(page){
    if(!Object.hasOwn(pages,page))throw Error('Неизвестный раздел')
    if(!site||site.isDestroyed()){
@@ -90,7 +106,7 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
      w.on('closed',()=>{site=null})
      const open=p=>()=>show(p).catch(()=>{})
      w.setMenu(Menu.buildFromTemplate([
-       {label:'Перенести лайки',click:()=>void transfer()},{label:'Стоп',click:()=>{abort=true}},
+       {label:'Перенести лайки',click:()=>{void transfer();w.close()}},{label:'Стоп',click:stopTransfer},
        {label:'Вход',click:open('login')},{label:'Мои лайки',click:open('likes')},{label:'Главная',click:open('home')},
        {label:'Назад',click:()=>w.webContents.navigationHistory.goBack()},
        {role:'reload',label:'Обновить'},

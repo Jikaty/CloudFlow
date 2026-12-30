@@ -1,7 +1,7 @@
 const {_electron}=require('playwright-core'),path=require('path'),fs=require('fs'),assert=require('node:assert/strict')
 ;(async()=>{
 let root=fs.mkdtempSync(path.resolve('../monitor-')),profile=path.resolve('../qaOffline'+Date.now())
-const launch=()=>_electron.launch({executablePath:path.resolve('../bundle050/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu'],timeout:12000})
+const launch=()=>_electron.launch({executablePath:path.resolve('../bundle060/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu'],timeout:12000})
 let app=await launch()
 try{
 let page=await app.firstWindow({timeout:8000})
@@ -54,5 +54,6 @@ await page.getByText(/На диске 2 из 3/).waitFor({timeout:5000})
 console.log('restore & disappearance PASS')
 }finally{await app.close()}
 })().catch(e=>{console.error(e);process.exit(1)})
+
 
 

@@ -26,28 +26,37 @@ export async function init(){
  update({settings,duration:cur()?.duration||0})
  update({roots:await api.roots(),account:await api.account()})
  let imported=[]
- api.importStatus(({state,count=0,rows=[]})=>{
+ api.importStatus(({state,count=0,rows=[],background=false})=>{
    if(state==='starting'){
      imported=[]
-     go('Мне нравится')
-     update({transferring:true,transferText:'Открываю лайки SoundCloud…'})
+     if(!background)go('Мне нравится')
+     update({transferring:true,transferText:background?'Проверяю новые лайки…':'Загружаю лайки в фоне…'})
      return
    }
    if(rows.length){
      imported.push(...rows.map(t=>t.id))
-     save(importBatch(s,rows,imported))
+     const webSeen=[...new Set([...imported,...(s.webSeen||s.likes.filter(id=>map.get(id)?.url))])]
+     save({...importBatch(s,rows,imported),webSeen})
    }
    const messages={
      reading:'Найдено треков: '+count+' · Загружаю список…',
      end:'Перенос завершён · Найдено треков: '+count,
      partial:'Загрузка остановилась · Перенесено: '+count+'. Повтори перенос для проверки.',
      stopped:'Перенос остановлен · Найдено: '+count,
-     login:'Открой «Мои лайки» в окне SoundCloud и нажми «Перенести лайки» в меню окна.',
+     login:'Сессия истекла. Войди через раздел SoundCloud и повтори перенос.',
      error:'Не удалось загрузить лайки. Проверь подключение и повтори перенос.',
      empty:'Не нашёл ссылок на треки. Проверь вход и загрузку страницы «Мои лайки».'
    }
-   update({transferring:state==='reading',transferText:messages[state]})
-   if(state!=='reading'){note(messages[state]);imported=[]}
+   if(background){
+     messages.reading='Проверяю новые лайки…'
+     messages.end='Проверено в '+new Date().toLocaleTimeString('ru')+' · Новых треков: '+imported.length
+     if(['error','empty','login','partial'].includes(state))blocked=Date.now()+300000
+   }
+   update({transferring:state==='reading',transferText:messages[state],syncStatus:messages[state]})
+   if(state!=='reading'){
+     if(!background||imported.length)note(messages[state])
+     imported=[]
+   }
  })
  await scan()
  refreshLikes()
@@ -107,12 +116,15 @@ export async function switchOffline(value){
  if(!value)refreshLikes()
 }
 export async function refreshLikes(manual=false){
- if(syncing||offline()||!manual&&(!s.autoSync||Date.now()<blocked))return
+ if(syncing||view.transferring||offline()||!manual&&(!s.autoSync||Date.now()<blocked))return
  syncing=true
  try{
    let account=await api.account()
    update({account})
-   if(!manual&&(!account.configured||!account.connected))return
+   if(!manual&&(!account.configured||!account.connected)){
+     if(s.webImportedAt&&s.autoSync&&!view.transferring)await api.importSite(true)
+     return
+   }
    update({syncStatus:manual&&!account.connected?'Подтверди подключение в браузере…':'Проверяю лайки…'})
    const rows=await api.likes(!manual)
    if(offline())return

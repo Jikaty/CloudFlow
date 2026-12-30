@@ -22,10 +22,10 @@ test('end-to-end import IPC on synthetic SoundCloud page, including final buffer
  let done
  const complete=new Promise(resolve=>done=resolve)
  class Site extends EventEmitter{
-   constructor(){
-     super()
+   constructor(opts){
+     super();assert.equal(opts.show,false);assert.equal(opts.skipTaskbar,true)
      this.webContents=Object.assign(new EventEmitter(),{
-       setWindowOpenHandler(){},getURL:()=> 'https://soundcloud.com/you/likes',
+       setAudioMuted(){},setWindowOpenHandler(){},getURL:()=> 'https://soundcloud.com/you/likes',
        executeJavaScriptInIsolatedWorld:async (world,[{code}])=>{
          assert.equal(world,105)
          if(++count===3)document.querySelector('ol').insertAdjacentHTML('beforeend','<li><a href="/abc/second">Second</a></li>')
@@ -34,15 +34,15 @@ test('end-to-end import IPC on synthetic SoundCloud page, including final buffer
      })
    }
    isDestroyed(){return false}
-   setTitle(title){if(title.includes('Найдено'))done()}
+   destroy(){done()}
    setMenu(){} show(){} focus(){} loadURL(){}
  }
  const electron={BrowserWindow:Site,Menu:{buildFromTemplate(){}},session:{fromPartition:()=>web}}
  const req=name=>name==='electron'?electron:requireNode(name)
  const {createRequire}=await import('node:module')
  const requireNode=createRequire(import.meta.url)
- runInNewContext(bundle('account.ts'),{module:main,require:req,URL,process:{env:{}},setTimeout:f=>queueMicrotask(f),console})
- await main.exports.account({win:w,settings:{mode:'direct'},route:(name,fn)=>routes[name]=fn,read:()=>null,save,isOffline:()=>false})
+ runInNewContext(bundle('account.ts'),{module:main,require:req,URL,process:{env:{}},clearTimeout,setTimeout:(f,n)=>n===35000?setTimeout(f,n):queueMicrotask(f),console})
+ await main.exports.account({win:w,settings:{mode:'direct'},route:(name,fn)=>routes[name]=fn,read:(k,d)=>d,save,isOffline:()=>false})
  const flow={read:async()=>({state:{autoSync:false},settings:{}}),save,roots:()=>[],account:routes.account,scan:()=>null}
  for(let name of ['track','siteError','key','importStatus'])flow[name]=fn=>events[name]=fn
  runInNewContext(bundle('player.ts'),{module:ui,require:req,window:{flow,addEventListener(){}},Audio:class{},navigator:{onLine:true},clearTimeout(){},setTimeout(){},setInterval(){},console})
@@ -56,4 +56,5 @@ test('end-to-end import IPC on synthetic SoundCloud page, including final buffer
  assert.deepEqual(s.likes,['https://soundcloud.com/abc/first','https://soundcloud.com/abc/second'])
  db.close()
 })
+
 

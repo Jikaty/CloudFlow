@@ -49,10 +49,31 @@ function Info({t}){
  return <><Cover t={t}/><div className="info"><strong>{t?.title||'Ничего не играет'}</strong><span>{t?.artist||'CloudFlow'}</span></div></>
 }
 function Rows({rows,queue=false}){
- let [limit,set]=useState(100)
- return <>{rows.slice(0,limit).map((t,i)=>{
- let id=t.id,yes=s.likes.includes(id),current=cur()?.id===id,idx=i+s.index
- return <div key={id} className={'row '+(current?'now':'')+(!disk(t)&&(offline()||!t.url)?' dim':'')}>
+ const height=62,buffer=6,box=useRef(null)
+ const [range,setRange]=useState([0,24])
+ const favourites=React.useMemo(()=>new Set(s.likes),[s.likes])
+ React.useLayoutEffect(()=>{
+   const list=box.current,scroller=list.closest('article')
+   let frame=0
+   function measure(){
+     frame=0
+     const top=scroller.getBoundingClientRect().top-list.getBoundingClientRect().top
+     const first=Math.max(0,Math.floor(top/height)-buffer)
+     const last=Math.min(rows.length,Math.max(0,Math.ceil((top+scroller.clientHeight)/height)+buffer))
+     setRange(old=>old[0]===first&&old[1]===last?old:[first,last])
+   }
+   function schedule(){if(!frame)frame=requestAnimationFrame(measure)}
+   measure()
+   const ro=new ResizeObserver(schedule)
+   for(const node of [scroller,...scroller.children])ro.observe(node)
+   scroller.addEventListener('scroll',schedule,{passive:true})
+   return ()=>{ro.disconnect();cancelAnimationFrame(frame);scroller.removeEventListener('scroll',schedule)}
+ },[rows.length])
+ const [from,to]=range
+ return <div ref={box} className="windowList" role="list" style={{height:height*rows.length}}>
+ {rows.slice(from,to).map((t,k)=>{
+ let i=from+k,id=t.id,yes=favourites.has(id),current=cur()?.id===id,idx=i+s.index
+ return <div key={id} role="listitem" aria-posinset={i+1} aria-setsize={rows.length} style={{top:i*height,height}} className={'row '+(current?'now':'')+(!disk(t)&&(offline()||!t.url)?' dim':'')}>
  <button className="track" onClick={()=>current?toggle():queue?play(idx):start(rows,false,i)}>
  <em>{current?<AudioLines size={17}/>:i+1}</em><Info t={t}/></button>
  {queue&&i>0&&<><Btn i={ChevronUp} disabled={i===1} tip="Поднять" fn={()=>reorder(idx,idx-1)}/><Btn i={ChevronDown} disabled={i===rows.length-1} tip="Опустить" fn={()=>reorder(idx,idx+1)}/><Btn i={X} tip="Убрать из очереди" fn={()=>save({queue:s.queue.filter(x=>x!==id)})}/></>}
@@ -61,19 +82,20 @@ function Rows({rows,queue=false}){
  <Btn i={Heart} tip={yes?'Снять отметку':'Нравится'} fn={()=>like(id)} active={yes} fill={yes} size={18}/>
  <time>{t.duration?clock(t.duration):'—'}</time>
  {!queue&&<Btn i={Trash2} tip="Убрать из коллекции" size={16} fn={()=>update({dialog:'Убрать из коллекции?',remove:id})}/>}
- </div>})}{rows.length>limit&&<button className="pill" onClick={()=>set(limit+100)}>Показать ещё</button>}</>
+ </div>})}</div>
 }
 function Transfer(){
  if(offline())return null
  return <section className="transfer">
  <button className={v.transferring?'pill':'yellow'} onClick={()=>v.transferring?api.stopSite():api.importSite()}>
- {v.transferring?<X size={16}/>:<Heart size={16}/>}{v.transferring?'Остановить':'Перенести лайки'}</button>
- <div aria-live="polite">{v.transferText||'Из открытой библиотеки SoundCloud в «Мне нравится». Новые ссылки сохраняются по мере загрузки.'}</div>
+ {v.transferring?<X size={16}/>:<Heart size={16}/>}{v.transferring?'Остановить':s.webImportedAt?'Обновить лайки':'Перенести лайки'}</button>
+ <div aria-live="polite">{v.transferText||(s.webImportedAt?'Лайки сохранены. Настройки фоновой проверки — в разделе «Настройки».':'Войди один раз в SoundCloud. Во время переноса окно сайта можно закрыть.')}</div>
  </section>
 }
 function Library(){
  let page=v.query?'Поиск':v.page,i=names.indexOf(page),queue=i===4
- let rows=queue?s.queue.slice(s.index).map(id=>map.get(id)):i===3?historyRows():i===2?s.likes.map(id=>map.get(id)):s.tracks.filter(t=>i===5?t.url:i===6?disk(t):(t.artist+' '+t.title).toLowerCase().includes(v.query.toLowerCase()))
+ let rows=React.useMemo(()=>queue?s.queue.slice(s.index).map(id=>map.get(id)):i===3?historyRows():i===2?s.likes.map(id=>map.get(id)):s.tracks.filter(t=>i===5?t.url:i===6?disk(t):(t.artist+' '+t.title).toLowerCase().includes(v.query.toLowerCase())),[i,v.query,s.queue,s.index,s.history,s.likes,s.tracks,v.playing])
+ React.useLayoutEffect(()=>{if(v.query)document.querySelector('article').scrollTop=0},[v.query])
  return <><h1>{page} <span>{rows.length}</span></h1>
  {i===2&&<Transfer/>}
  {i===5&&<WebAccount compact/>}<div className="flex">{i===6&&<button className="pill" onClick={()=>task(()=>folder('add'))}><FolderPlus size={16}/>Следить за папкой</button>}{rows.length>0&&<button className="yellow" onClick={()=>queue?reshuffle():start(rows)}><Shuffle size={18}/>{queue?'Перемешать оставшиеся':'Перемешать'}</button>}
@@ -93,7 +115,7 @@ function StoragePanel(){
  <h2>Лайки SoundCloud</h2>
  <label><input type="checkbox" checked={s.autoSync} onChange={()=>{save({autoSync:!s.autoSync});if(s.autoSync)refreshLikes()}}/> Проверять новые лайки каждую минуту</label>
  <label><input type="checkbox" disabled={!connected} checked={connected&&s.twoWay||false} onChange={()=>save({twoWay:!s.twoWay})}/> Отправлять мои лайки и снятие лайков в SoundCloud</label>
- <p>{offline()?'Синхронизация приостановлена в офлайн-режиме.':connected?v.syncStatus||'Аккаунт подключён':v.account?.configured?'Подключи лайки через браузер в разделе SoundCloud.':'Для синхронизации нужны ключи приложения SoundCloud и подключение через OAuth. Вход на сайт сам по себе не даёт доступа к API.'}</p>
+ <p>{offline()?'Синхронизация приостановлена в офлайн-режиме.':connected?v.syncStatus||'Аккаунт подключён':!s.autoSync?'Автопроверка выключена.':s.webImportedAt?v.syncStatus||'Проверяем новые лайки в фоне. Для отправки изменений в SoundCloud нужен OAuth.':'Для фоновой проверки один раз нажми «Перенести лайки» в разделе «Мне нравится».'}</p>
  {connected&&<button disabled={offline()} className="pill" onClick={()=>refreshLikes(true)}>Сверить лайки сейчас</button>}
  </section>
 }
@@ -118,7 +140,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.5.0 · Windows x64</p></div>
+ <p>CloudFlow 0.6.0 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
@@ -134,10 +156,10 @@ function WebAccount({compact=false}){
  {account.configured&&<div className="flex"><button className="pill" disabled={v.busy} onClick={()=>task(async()=>{try{await refreshLikes(true)}finally{await refresh()}})}>{v.busy?'Подключение…':account.connected?'Обновить лайки':'Подключить лайки через браузер'}</button>
  {account.connected&&<button disabled={v.busy} onClick={()=>task(async()=>{try{await api.unlink();save({twoWay:false})}finally{await refresh()}})}>Отключить</button>}</div>}
  {!compact&&<>
- {!account.configured&&<p>Для переноса по кнопке ключи не нужны. Фоновая проверка каждую минуту и отправка лайков на сайт требуют OAuth.</p>}
+ {!account.configured&&<p>Окно сайта нужно для входа. Затем его можно закрыть. Новые лайки добавляются в фоне. Отправка изменений на сайт требует OAuth.</p>}
  <button className="source" onClick={()=>api.browserLogin()}>Открыть вход в браузере <ExternalLink size={16}/></button>
  <p>Браузер использует собственную сессию. Она не переносится в CloudFlow.</p>
- <button className="pill" onClick={()=>task(async()=>{await api.forgetSite();note('Сессия сайта удалена с этого компьютера')})}>Очистить сессию сайта в CloudFlow</button>
+ <button className="pill" onClick={()=>task(async()=>{await api.forgetSite();save({webImportedAt:0,webSeen:[]});update({transferText:'',syncStatus:''});note('Сессия сайта удалена с этого компьютера')})}>Очистить сессию сайта в CloudFlow</button>
  </>}
  </section>
 }
@@ -195,6 +217,8 @@ function App(){
  </main><Player/>{v.dialog&&<Dialog key={v.dialog}/>}{v.notice&&<div className="notice">{v.notice}</div>}</>
 }
 init().then(()=>createRoot(document.getElementById('root')).render(<App/>))
+
+
 
 
 
