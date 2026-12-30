@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {parseNumber,parseOutputLine,buildArgs,cookiesToNetscape,hasLogin,parseFailure} from './downloads.mjs'
+import {networkFailure,parseNumber,parseOutputLine,buildArgs,cookiesToNetscape,hasLogin,parseFailure} from './downloads.mjs'
 
 test('progress and file lines are parsed from yt-dlp output',()=>{
  assert.equal(parseNumber(' 42.5%'),42.5)
@@ -69,4 +69,22 @@ test('failure messages are human readable',()=>{
  assert.match(parseFailure('WARNING: something\nERROR: Unsupported URL: https://x'),/не поддерживается/)
  assert.equal(parseFailure('ERROR: some custom failure',3),'some custom failure')
  assert.equal(parseFailure('',2),'yt-dlp завершился с кодом 2')
+})
+
+test('network failures are distinct from unavailable tracks and throttling',()=>{
+ assert.equal(networkFailure('ERROR: Unable to download JSON: HTTP Error 429').fatal,true)
+ assert.equal(networkFailure('ERROR: timed out').retryable,true)
+ assert.equal(networkFailure('ERROR: HTTP Error 503').retryable,true)
+ assert.match(parseFailure('WARNING: timed out\nERROR: Unable to download JSON: HTTP Error 403'),/403/)
+ assert.match(parseFailure('ERROR: Unable to download webpage: HTTP Error 404'),/удалён/)
+ assert.equal(networkFailure('WARNING: timed out\nERROR: DRM protected'),null)
+ assert.match(parseFailure('ERROR: getaddrinfo failed'),/DNS/)
+})
+test('explicit proxy selection is propagated to yt-dlp',()=>{
+ for(const mode of ['http','socks5','direct','system']){
+  const args=buildArgs({url:'https://soundcloud.com/a/b',folder:'dir',settings:{mode,host:'127.0.0.1',port:10808}})
+  const i=args.indexOf('--proxy')
+  if(mode==='system')assert.equal(i,-1)
+  else {assert(i>=0);assert.equal(args[i+1],mode==='direct'?'':mode+'://127.0.0.1:10808')}
+ }
 })

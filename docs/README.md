@@ -2,7 +2,7 @@
 
 [О приложении](../README.md) · [Руководство пользователя](guide.md) · [Сборка](#сборка) · [Карта кода](#карта-кода) · [Тесты](#тесты) · [Лицензия](../LICENSE)
 
-Здесь описана версия **0.13.6 для Windows x64**. Чтобы разобраться в обычном запуске, начни с [main.ts](../main.ts), затем открой [preload.cjs](../preload.cjs) и [player.ts](../player.ts). Для изменения конкретного экрана удобнее начать с [карты кода](#карта-кода).
+Здесь описана версия **0.13.7 для Windows x64**. Чтобы разобраться в обычном запуске, начни с [main.ts](../main.ts), затем открой [preload.cjs](../preload.cjs) и [player.ts](../player.ts). Для изменения конкретного экрана удобнее начать с [карты кода](#карта-кода).
 
 > **Прежде чем вносить изменения.** [Лицензия CloudFlow 1.0](../LICENSE) разрешает изучать программу и собирать неизменённые исходники для личного некоммерческого использования. Для модификации кода, создания производной версии, переупаковки и коммерческого использования нужно отдельное письменное разрешение правообладателя Jikaty. Доступ к репозиторию сам по себе такого разрешения не даёт.
 
@@ -153,11 +153,11 @@ $profileDir = Join-Path $env:TEMP ("CloudFlow-dev-" + [guid]::NewGuid())
 
 В массовой очереди активен один трек за раз. `downloads.ts` читает UTF-8 потоком, принимает прогресс `CFP` и путь `CF_FILE`, а также проверяет отдельный `result.txt`. После проверки файла `finished` запускает разбор метаданных и посылает `savedAudio`. Состояние очереди загрузок живёт в памяти. После перезапуска уже привязанные треки пропускаются при новом запуске.
 
-Настройки прокси применяются к сессиям Electron. У внешнего процесса yt-dlp свой сетевой стек. Успешный тест сайта в настройках сам по себе не подтверждает доступность внешнего инструмента. При включении офлайн-режима приложение ограничивает сетевые запросы сессий, останавливает задачи и закрывает окно сайта.
+Явно выбранные HTTP, SOCKS5 и прямой режим передаются также в yt-dlp. В системном режиме Electron и yt-dlp определяют маршрут самостоятельно. Успешный тест сайта в настройках сам по себе не подтверждает доступность внешнего инструмента. При включении офлайн-режима приложение ограничивает сетевые запросы сессий, останавливает задачи и закрывает окно сайта.
 
 ## Тесты
 
-[Скрипт npm test](../package.json) запускает тесты Node без сборки Electron. Для проверок интерфейса сначала собери EXE. Скрипты ожидают именно путь `../bundle0120/CloudFlow.exe`, хотя версия приложения уже 0.13.6.
+[Скрипт npm test](../package.json) запускает тесты Node без сборки Electron. Для проверок интерфейса сначала собери EXE. Скрипты ожидают именно путь `../bundle0120/CloudFlow.exe`, хотя версия приложения уже 0.13.7.
 
 ```powershell
 npm.cmd test
@@ -167,6 +167,7 @@ node controls-test.cjs
 node repeat-test.cjs
 node catalog-test.cjs
 node keyless-test.cjs
+node download-network-test.cjs
 node -r ./qa-no-art.cjs widget-test.cjs
 node -r ./qa-no-art.cjs playlist-test.cjs
 node -r ./qa-no-art.cjs download-test.cjs
@@ -176,7 +177,7 @@ node -r ./qa-no-art.cjs download-test.cjs
 | --- | --- |
 | Плеер и очередь | [controls](../controls-test.cjs), [repeat](../repeat-test.cjs), [widget](../widget-test.cjs), [playlist](../playlist-test.cjs). Проверяй ручной выбор, непрерывность воспроизведения, возврат порядка и перезапуск. |
 | Импорт, файлы и копии | [offline](../offline-test.cjs), [copies](../copies-test.cjs), [download](../download-test.cjs). Отключи тестовый источник после копирования. |
-| Каталог и загрузки | [catalog](../catalog-test.cjs) имитирует API. [keyless](../keyless-test.cjs) подменяет веб-каталог и yt-dlp, создаёт беззвучный WAV, проверяет Unicode, отмену, ошибку и привязку после перезапуска. |
+| Каталог и загрузки | [catalog](../catalog-test.cjs) имитирует API. [keyless](../keyless-test.cjs) подменяет веб-каталог и yt-dlp, создаёт беззвучный WAV, проверяет Unicode, отмену, ошибку и привязку после перезапуска. [download-network](../download-network-test.cjs) проверяет передачу прокси, отмену повтора и остановку при серии сетевых ошибок. |
 | Лайки и фоновые задачи | [likes](../likes-test.cjs), [hidden](../hidden-test.cjs), [sync](../sync-test.cjs). Для парсера дополнительно см. [синтетический импорт](../transfer.test.mjs). |
 | Большие списки и обложки | [home](../home-test.cjs), [viewport](../viewport-test.cjs), [artwork](../artwork-test.cjs). Проверь прокрутку, отложенную загрузку и кэш. |
 | Сеть и внешние страницы | [network](../network-test.cjs), [account](../account-test.cjs), [popup](../popup-test.cjs), [artwork-live](../artwork-live-test.cjs). Эти сценарии зависят от внешних сервисов и сетевых настроек. |
@@ -200,14 +201,14 @@ Get-Content .\app\package.json
 New-Item -ItemType Directory -Force -Path ..\..\outputs | Out-Null
 Copy-Item .\setup.nsi ..\setup.nsi
 makensis.exe ..\setup.nsi
-Get-FileHash ..\..\outputs\CloudFlow-0.13.6-Setup.exe -Algorithm SHA256
+Get-FileHash ..\..\outputs\CloudFlow-0.13.7-Setup.exe -Algorithm SHA256
 ```
 
 Для ZIP можно использовать встроенный в современные версии Windows `tar.exe`. Следующая команда создаёт архив с папкой `bundle0120` внутри.
 
 ```powershell
-tar.exe -a -cf ..\..\outputs\CloudFlow-0.13.6-win-x64.zip -C .. bundle0120
-Get-FileHash ..\..\outputs\CloudFlow-0.13.6-win-x64.zip -Algorithm SHA256
+tar.exe -a -cf ..\..\outputs\CloudFlow-0.13.7-win-x64.zip -C .. bundle0120
+Get-FileHash ..\..\outputs\CloudFlow-0.13.7-win-x64.zip -Algorithm SHA256
 ```
 
 ### Перед выпуском

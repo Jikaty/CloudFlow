@@ -1,3 +1,4 @@
+import {proxy} from './core.mjs'
 // Pure helpers for the yt-dlp sidecar used by CloudFlow downloads.
 export const YTDLP_URL='https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe'
 export const PROGRESS_TEMPLATE='download:CFP %(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s'
@@ -36,7 +37,7 @@ export function parseOutputLine(line){
  return null
 }
 
-export function buildArgs({url,folder,temp,cookiesFile,oauth,ffmpeg}){
+export function buildArgs({url,folder,temp,cookiesFile,oauth,ffmpeg,settings}){
  const args=[
   '--encoding','utf-8','--no-overwrites','--no-playlist','--newline','--no-colors',
   '--progress','--progress-template',PROGRESS_TEMPLATE,
@@ -46,6 +47,11 @@ export function buildArgs({url,folder,temp,cookiesFile,oauth,ffmpeg}){
   '-o','%(uploader)s - %(title)s.%(ext)s',
   '-P',folder
  ]
+ if(settings){
+  const route=proxy(settings)
+  if(route.mode==='fixed_servers')args.push('--proxy',route.proxyRules)
+  if(route.mode==='direct')args.push('--proxy','')
+ }
  if(temp)args.push('-P','temp:'+temp)
  if(ffmpeg)args.push('--ffmpeg-location',ffmpeg)
  if(cookiesFile)args.push('--cookies',cookiesFile)
@@ -79,19 +85,32 @@ function errorText(stderr){
  return (errors.length?errors.at(-1):lines.at(-1)||'').replace(/^ERROR:\s*/i,'')
 }
 
+export function networkFailure(stderr){
+ const detail=errorText(stderr)
+ const http=detail.match(/HTTP (?:Error )?(\d{3})\b/i)?.[1]
+ if(http==='429'||/Too Many Requests/i.test(detail))return {fatal:true,message:'SoundCloud временно ограничил запросы. Повтори позже.'}
+ if(http==='401'||http==='403')return {message:'SoundCloud отказал в доступе (HTTP '+http+').'}
+ if(http?.startsWith('5'))return {retryable:true,message:'Сервис временно недоступен (HTTP '+http+').'}
+ if(/certificate verify failed|CERTIFICATE_VERIFY_FAILED/i.test(detail))return {fatal:true,message:'Не удалось проверить сертификат соединения.'}
+ if(/getaddrinfo|name resolution|nodename nor servname|resolve host/i.test(detail))return {retryable:true,message:'Нет связи с SoundCloud: ошибка DNS.'}
+ if(/timed out|timeout/i.test(detail))return {retryable:true,message:'Сервер не ответил вовремя.'}
+ if(/urlopen error|Connection (?:refused|reset|aborted)|Network is unreachable|Remote end closed|Temporary failure|WinError (10054|10061)/i.test(detail))return {retryable:true,message:'Нет связи с SoundCloud. Проверь подключение или прокси.'}
+ return null
+}
+
 export function parseFailure(stderr,code=1,cancelled=false){
  if(cancelled)return 'Скачивание отменено'
- const raw=String(stderr||'')
- const detail=errorText(raw)
- if(/DRM|ctr-encrypted|cbc-encrypted|encrypted-hls/i.test(raw)||/DRM/i.test(detail))return 'Трек защищён DRM — скачивание недоступно'
+ const raw=errorText(stderr)
+ const network=networkFailure(stderr)
+ if(network)return network.message
+ if(/DRM|ctr-encrypted|cbc-encrypted|encrypted-hls/i.test(raw))return 'Трек защищён DRM — скачивание недоступно'
  if(/available for registered users|login required|Sign in|only available to registered users|Go\+|premium/i.test(raw))return 'Трек доступен только после входа в SoundCloud (Go+ или подписка)'
  if(/available in your country|geo.?restrict|blocked it in your country/i.test(raw))return 'Трек недоступен в твоём регионе'
  if(/Unsupported URL/i.test(raw))return 'Ссылка не поддерживается'
  if(/Requested format is not available/i.test(raw))return 'Не удалось выбрать аудиоформат трека'
  if(/ffmpeg.*not found|ffmpeg is not installed|ffmpeg not found/i.test(raw))return 'Не удалось обработать аудио: нужен ffmpeg'
- if(/HTTP Error 429|Too Many Requests/i.test(raw))return 'SoundCloud временно ограничил запросы. Повтори позже.'
  if(/HTTP Error 404|Video unavailable|This track is not available|not found|does not exist/i.test(raw))return 'Трек недоступен или удалён'
- if(/Unable to download|urlopen error|timed out|Temporary failure|getaddrinfo|Connection (?:refused|reset)|Network is unreachable|Remote end closed/i.test(raw))return 'Нет связи с SoundCloud. Проверь подключение или прокси.'
- if(detail)return detail.slice(0,180)
+ if(/Unable to download/i.test(raw))return 'Не удалось получить данные трека.'
+ if(raw)return raw.slice(0,180)
  return 'yt-dlp завершился с кодом '+code
 }

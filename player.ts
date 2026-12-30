@@ -153,7 +153,7 @@ function downloadLikes(){
  if(view.batch||offline())return
  const urls=likedDownloads()
  if(!urls.length)return
- const batch={urls,index:0,current:'',saved:0,errors:0,stopping:false}
+ const batch={urls,index:0,current:'',saved:0,errors:0,stopping:false,retryTimer:null,retried:false,networkErrors:0,failures:new Map()}
  update({batch,batchSummary:''})
  advanceLikedDownloads(batch)
 }
@@ -162,6 +162,11 @@ export function stopLikedDownloads(){
  if(!batch||batch.stopping)return
  batch.stopping=true
  update()
+ if(batch.retryTimer){
+  clearTimeout(batch.retryTimer)
+  batch.retryTimer=null
+  return advanceLikedDownloads(batch)
+ }
  if(batch.current)cancelDownload(batch.current)
 }
 function advanceLikedDownloads(batch){
@@ -175,18 +180,33 @@ function advanceLikedDownloads(batch){
   })
   return
  }
- update({batch:null,batchSummary:batch.errors?'Скачано: '+batch.saved+' · Ошибок: '+batch.errors+' · '+batch.lastError:''})
+ const reasons=[...batch.failures].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([message,count])=>count+' × '+message)
+ update({batch:null,batchSummary:batch.errors?[batch.reason||'Результат загрузки','Скачано: '+batch.saved+' · Ошибок: '+batch.errors,...reasons].join('\n'):''})
  const prefix=batch.stopping||offline()?'Остановлено · ':''
  note(prefix+'Скачано: '+batch.saved+(batch.errors?' · Ошибок: '+batch.errors:'')+(batch.reason?' · '+batch.reason:''))
 }
 function finishLikedDownload(batch,job){
+ if(job.retryable&&!batch.retried&&!batch.stopping&&!offline()){
+  batch.retried=true
+  batch.current=''
+  batch.index--
+  batch.retryTimer=setTimeout(()=>{
+   batch.retryTimer=null
+   if(view.batch===batch)advanceLikedDownloads(batch)
+  },3000)
+  update()
+  return
+ }
+ batch.retried=false
+ batch.networkErrors=job.retryable?batch.networkErrors+1:0
  if(job.state==='done'&&disk(map.get(batch.current)))batch.saved++
  else if(job.state==='cancelled')batch.stopping=true
  else{
   batch.errors++
-  batch.lastError=job.message||'Не удалось привязать файл'
-  if(job.fatal||/ограничил запросы|Нет связи|скачать yt-dlp|запустить yt-dlp|ENOSPC|EACCES|EPERM|429/i.test(job.message)){
-   batch.reason=job.message
+  const message=job.message||'Не удалось привязать файл'
+  batch.failures.set(message,(batch.failures.get(message)||0)+1)
+  if(job.fatal||batch.networkErrors>=3||/скачать yt-dlp|запустить yt-dlp|ENOSPC|EACCES|EPERM/i.test(message)){
+   batch.reason=batch.networkErrors>=3?'Три сетевые ошибки подряд. Проверь подключение.':'Очередь остановлена'
    batch.stopping=true
   }
  }

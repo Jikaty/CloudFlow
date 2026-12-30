@@ -241,7 +241,7 @@ function DownloadLikes(){
  if(batch){
   const percent=v.downloads[batch.current]?.percent
   return <button className="pill dlActive" aria-label="Остановить скачивание лайков" title="Остановить скачивание лайков" disabled={batch.stopping} onClick={stopLikedDownloads}>
-   <X size={16}/>{batch.stopping?'Остановка…':'Скачиваю · '+batch.index+' из '+batch.urls.length+(percent!=null?' · '+Math.round(percent)+'%':'')}
+   <X size={16}/>{batch.stopping?'Остановка…':batch.retryTimer?'Повтор через 3 с…':'Скачиваю · '+batch.index+' из '+batch.urls.length+(percent!=null?' · '+Math.round(percent)+'%':'')}
   </button>
  }
  if(!count)return null
@@ -274,7 +274,7 @@ function Library(){
  {i===2&&<DownloadLikes/>}
  {!queue&&i!==2&&i!==3&&<button className="pill" onClick={addDialog}><Plus size={18}/>Добавить музыку</button>}
  {i===3&&!s.tracks.length&&<button className="yellow" onClick={addDialog}><Plus size={18}/>Добавить музыку</button>}</div>
- {i===2&&v.batchSummary&&<p role="status">{v.batchSummary}</p>}
+ {i===2&&v.batchSummary&&<p role="status" style={{whiteSpace:'pre-line',overflowWrap:'anywhere'}}>{v.batchSummary}</p>}
  {rows.length?<Rows key={page+v.query} rows={rows} queue={queue}/>:<div className="empty"><Disc3 size={55}/><h3>{v.query?'Ничего не найдено':i===2&&missingOnly?'Нет лайков без файла':i===2?'Нажми на сердечко рядом с треком':queue?'Запусти микс, чтобы создать очередь':i===3?'История пока пуста':'Здесь пока нет музыки'}</h3></div>}</>
 }
 function StoragePanel(){
@@ -319,7 +319,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.13.6 · Windows x64</p></div>
+ <p>CloudFlow 0.13.7 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})

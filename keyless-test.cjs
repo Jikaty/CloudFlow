@@ -4,12 +4,18 @@ const fake=path.join(os.tmpdir(),'cloudflow-fake-ytdlp-'+Date.now()+'.mjs')
 fs.writeFileSync(fake,`import fs from 'node:fs';import path from 'node:path'
 const args=process.argv.slice(2),i=args.indexOf('-P'),folder=args[i+1],url=args.at(-1)
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+if(url.endsWith('/k5')&&!fs.existsSync(path.join(folder,'retry.flag'))){
+ fs.writeFileSync(path.join(folder,'retry.flag'),'1')
+ process.stderr.write('ERROR: Unable to download JSON: timed out')
+ process.exit(1)
+}
+if(url.endsWith('/k6')){process.stderr.write('ERROR: HTTP Error 429');process.exit(1)}
 if(url.endsWith('/k2')){process.stderr.write('ERROR: [soundcloud] 102: This track is DRM protected\\n');process.exit(1)}
 if(url.endsWith('/k3')){await sleep(5000);process.exit(0)}
 fs.mkdirSync(folder,{recursive:true})
 const wav=Buffer.alloc(44100*2+44)
 wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(44100,24);wav.writeUInt32LE(88200,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40)
-const file=path.join(folder,url.endsWith('/k4')?'Тест — Ёж 🎧.wav':'Keyless Demo - Keyless Track.wav')
+const file=path.join(folder,url.endsWith('/k5')?'Retry.wav':url.endsWith('/k4')?'Тест — Ёж 🎧.wav':'Keyless Demo - Keyless Track.wav')
 fs.writeFileSync(file,wav)
 process.stdout.write('CFP  10.0%|100|1000|NA|100|1\\n')
 await sleep(150)
@@ -142,6 +148,22 @@ const launch=()=>_electron.launch({executablePath:path.resolve('../bundle0120/Cl
   await click('Скачать все · 1')
   await page.getByText('Скачано: 0 · Ошибок: 1',{exact:true}).waitFor()
   await by('Скачать все · 1').waitFor()
+  await page.evaluate(async()=>{
+   const {state}=await window.flow.read()
+   const likes=[2,5,6,3].map(i=>'https://soundcloud.com/fixture/k'+i)
+   await window.flow.save({...state,tracks:[...state.tracks,{id:likes[2],url:likes[2],artist:'Demo',title:'Limit'}],likes})
+  })
+  await page.reload()
+  await click('Лайкнутые')
+  await click('Скачать все · 4')
+  await page.getByText('Повтор через 3 с…').waitFor({timeout:12000})
+  const result=page.locator('p[role=status]').filter({hasText:'Очередь остановлена'})
+  await result.waitFor({timeout:15000})
+  assert.match(await result.innerText(),/Скачано: 1 · Ошибок: 2/)
+  assert.match(await result.innerText(),/DRM/)
+  assert.match(await result.innerText(),/ограничил запросы/)
+  assert(fs.existsSync(path.join(profile,'Retry.wav')))
+  console.log('Temporary failure retry, DRM skip, rate limit stop, grouped summary PASS')
   console.log('Liked downloads: skip local, continue after DRM, navigation, cancel, reload PASS')
   console.log('keyless catalog, related, artist, playlist, auto download, error, cancel, restart PASS')
  }finally{await app.close();fs.rmSync(fake,{force:true})}

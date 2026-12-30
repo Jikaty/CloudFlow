@@ -6,7 +6,7 @@ import path from 'node:path'
 import os from 'node:os'
 import {randomUUID} from 'node:crypto'
 import {links} from './core.mjs'
-import {YTDLP_URL,buildArgs,parseOutputLine,parseFailure,cookiesToNetscape,hasLogin} from './downloads.mjs'
+import {YTDLP_URL,buildArgs,networkFailure,parseOutputLine,parseFailure,cookiesToNetscape,hasLogin} from './downloads.mjs'
 
 type Job={
  url:string
@@ -96,10 +96,10 @@ export function downloads({route,win,ses,web,isOffline,finished,read,save,oauth}
   if(/\.(?:c?js|mjs)$/i.test(tool))return {file:process.execPath,args:[tool,...args],env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}}
   return {file:tool,args,env:process.env}
  }
- async function fail(job,text){
+ async function fail(job,text,extra={}){
   if(jobs.get(job.url)!==job)return
   jobs.delete(job.url)
-  setJob(job,{state:'error',message:text})
+  setJob(job,{state:'error',message:text,...extra})
   await cleanup(job)
  }
  async function run(job){
@@ -112,7 +112,7 @@ export function downloads({route,win,ses,web,isOffline,finished,read,save,oauth}
    if(job.cancelled){jobs.delete(url);setJob(job,{state:'cancelled',message:'Скачивание отменено'});await cleanup(job);return}
    const tmp=await fsp.mkdtemp(path.join(os.tmpdir(),'cloudflow-dl-'))
    job.tmp=tmp
-   const args=buildArgs({url,folder,temp:tmp,cookiesFile:auth.cookiesFile,oauth:auth.oauth,ffmpeg:findFfmpeg()})
+   const args=buildArgs({url,folder,temp:tmp,cookiesFile:auth.cookiesFile,oauth:auth.oauth,ffmpeg:findFfmpeg(),settings:read('proxy',{mode:'system'})})
    const resultPath=path.join(tmp,'result.txt')
    args.unshift('--print-to-file','after_move:%(filepath)s',resultPath)
    const cmd=launch(ytdlp,args)
@@ -145,7 +145,7 @@ export function downloads({route,win,ses,web,isOffline,finished,read,save,oauth}
      await cleanup(job)
      return
     }
-    if(code!==0){await fail(job,parseFailure(stderr,code??1,false));return}
+    if(code!==0){await fail(job,parseFailure(stderr,code??1,false),networkFailure(stderr)||{});return}
     // The UTF-8 output file avoids Windows console code-page conversions.
     try{
      const saved=(await fsp.readFile(resultPath,'utf8')).trim()
