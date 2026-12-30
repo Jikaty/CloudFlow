@@ -1,6 +1,6 @@
 const { _electron }=require('playwright-core'),path=require('path'),assert=require('assert')
 ;(async()=>{
-let app=await _electron.launch({executablePath:path.resolve('../bundle091/CloudFlow.exe'),args:['--user-data-dir='+path.resolve('../qaweb'+Date.now()),'--mute-audio','--disable-gpu'],timeout:12000})
+let app=await _electron.launch({executablePath:path.resolve('../bundle092/CloudFlow.exe'),args:['--user-data-dir='+path.resolve('../qaweb'+Date.now()),'--mute-audio','--disable-gpu'],timeout:12000})
 try{
 let page=await app.firstWindow({timeout:7000})
 page.on('pageerror',e=>console.log(e.message))

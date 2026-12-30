@@ -108,7 +108,7 @@ else app.whenReady().then(async()=>{
     let file=await storage.resolve(f.slice(6))
     return net.fetch(pathToFileURL(file).href,{headers:req.headers})
   }
-  if(!(u.hostname==='home'&&/^(index\.html|ui\.(js|css)|manrope-[\w-]+\.woff2|icon\.png)$/.test(f)||u.hostname==='bridge'&&/^widget\.(html|js)$/.test(f)))return new Response('',{status:404})
+  if(!(u.hostname==='home'&&/^(index\.html|ui\.(js|css)|manrope-[\w-]+\.woff2|(?:icon|wave)\.png)$/.test(f)||u.hostname==='bridge'&&/^widget\.(html|js)$/.test(f)))return new Response('',{status:404})
   return net.fetch(pathToFileURL(path.join(__dirname,f)).href)
  })
  win=new BrowserWindow({width:1320,height:850,minWidth:970,minHeight:690,backgroundColor:'#101011',titleBarStyle:'hidden',titleBarOverlay:{color:'#101011',symbolColor:'#c8c8ca',height:38},icon:path.join(__dirname,'icon.png'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false,autoplayPolicy:'no-user-gesture-required'}})
