@@ -24,7 +24,9 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
    windows.add(w);w.once('closed',()=>windows.delete(w))
    const wc=w.webContents
    wc.setWindowOpenHandler(({url})=>{
-     if(!allowed(url))return {action:'deny'}
+     // SoundCloud creates an empty window before redirecting it to the identity provider.
+     const loginPopup=url==='about:blank'&&w===site&&/^https:\/\/soundcloud\.com\/signin(?:[/?#]|$)/.test(wc.getURL())
+     if(!loginPopup&&!allowed(url))return {action:'deny'}
      return {action:'allow',overrideBrowserWindowOptions:{parent:w,autoHideMenuBar:true,webPreferences:{session:web,sandbox:true,nodeIntegration:false,contextIsolation:true}}}
    })
    wc.on('did-create-window',secure)

@@ -1,6 +1,6 @@
 Unicode true
 Name "CloudFlow"
-OutFile "..\outputs\CloudFlow-0.4-Setup.exe"
+OutFile "..\outputs\CloudFlow-0.4.1-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\CloudFlow"
 Icon "app.ico"
@@ -13,7 +13,7 @@ UninstPage uninstConfirm
 UninstPage instfiles
 Section
 SetOutPath "$INSTDIR"
-File /r "bundle\*"
+File /r "bundle041\*"
 WriteUninstaller "$INSTDIR\Uninstall.exe"
 CreateShortcut "$SMPROGRAMS\CloudFlow.lnk" "$INSTDIR\CloudFlow.exe"
 CreateShortcut "$DESKTOP\CloudFlow.lnk" "$INSTDIR\CloudFlow.exe"
@@ -33,5 +33,6 @@ DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudFlow
 
 
 SectionEnd
+
 
 
