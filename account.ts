@@ -9,7 +9,7 @@ function allowed(url:string){
    return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&(/(^|\.)soundcloud\.com$/.test(u.hostname)||['accounts.google.com','appleid.apple.com','www.facebook.com','www.google.com','appleid.apple.com.cn','account.apple.com'].includes(u.hostname))
  }catch{return false}
 }
-export async function account({win,settings,route,read,save,request,sync}){
+export async function account({win,settings,route,read,save,request,sync,isOffline}){
  const web=session.fromPartition('persist:cloudflow-site')
  const windows=new Set<BrowserWindow>()
  let site:BrowserWindow|null=null
@@ -81,7 +81,7 @@ export async function account({win,settings,route,read,save,request,sync}){
    save(key,safeStorage.encryptString(JSON.stringify(value)).toString('base64'))
    return value
  }
- async function credentials(){
+ async function credentials(interactive=true){
    if(!configured||!safeStorage.isEncryptionAvailable())throw Error('Для импорта через OAuth нужна регистрация приложения и доступ к хранилищу Windows.')
    let cached=restore()
    if(cached&&cached.expires>Date.now()+60000)return cached
@@ -89,15 +89,45 @@ export async function account({win,settings,route,read,save,request,sync}){
      try{return await exchange({grant_type:'refresh_token',refresh_token:cached.refresh_token})}
      catch(e){if(!/HTTP 40[01]/.test(e.message))throw e;save(key,null)}
    }
+   if(!interactive||isOffline())throw Error('Подключи аккаунт повторно')
    const data=await authorize(url=>shell.openExternal(url),client)
    return exchange(data)
  }
  let pending=false
  route('account',()=>({configured,connected:!!restore()}))
- route('likes',async()=>{
+ let previous='',lastFull=0
+ route('changeLike',async ({url,urn,value})=>{
+   if(!restore()||pending)throw Error('Подожди завершения синхронизации')
+   if(links(url)[0]?.url!==url)throw Error('Недопустимый адрес трека')
+   pending=true
+   try{
+    const c=await credentials(false)
+    const headers={Authorization:'OAuth '+c.access_token}
+    if(!urn){
+      const res=await request('https://api.soundcloud.com/resolve?url='+encodeURIComponent(url),{headers,redirect:'follow'})
+      const obj=await res.json()
+      urn=obj.urn||(obj.id&&'soundcloud:tracks:'+obj.id)
+    }
+    if(!/^soundcloud:tracks:[0-9]+$/.test(urn))throw Error('Не удалось определить ID трека')
+    await request('https://api.soundcloud.com/likes/tracks/'+encodeURIComponent(urn),{method:value?'POST':'DELETE',headers})
+    previous=''
+    return urn
+   }finally{pending=false}
+ })
+ route('likes',async(background=false)=>{
    if(pending)throw Error('Вход уже выполняется')
    pending=true
-   try{let c=await credentials();return await sync({token:c.access_token})}finally{pending=false}
+   try{
+     if(background&&!restore())return null
+     const c=await credentials(!background)
+     let fingerprint=''
+     const result=await sync({token:c.access_token,head:obj=>{
+        fingerprint=JSON.stringify((obj.collection??obj).map(x=>(x.track||x).urn||(x.track||x).permalink_url))
+        return background&&fingerprint===previous&&Date.now()-lastFull<900000
+     }})
+     if(result){previous=fingerprint;lastFull=Date.now()}
+     return result
+   }finally{pending=false}
  })
  route('unlink',async()=>{
     if(pending)throw Error('Дождись завершения входа')
@@ -106,5 +136,5 @@ export async function account({win,settings,route,read,save,request,sync}){
     if(c)try{await request('https://api.soundcloud.com/disconnect',{method:'POST',credentials:'omit',headers:{Authorization:'OAuth '+c.access_token}})}
     catch{throw Error('Локальные данные входа удалены. Отзыв доступа на сайте не подтверждён.')}
  })
- return apply
+ return {apply,shutdown}
 }

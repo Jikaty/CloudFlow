@@ -8,8 +8,9 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {networkInterfaces} from 'node:os'
 import {proxy,collect,links} from './core.mjs'
+import {folders} from './folders'
 import {account} from './account'
-let win,db,ses,files=new Map()
+let watcher,offline=false,win,db,ses,files=new Map()
 app.setName('CloudFlow')
 protocol.registerSchemesAsPrivileged([{scheme:'flow',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,corsEnabled:true}}])
 const read=(key,def)=>JSON.parse(db.prepare('SELECT value FROM kv WHERE key=?').get(key)?.value||'null')??def
@@ -17,14 +18,15 @@ function save(key,v){db.prepare('INSERT OR REPLACE INTO kv VALUES (?,?)').run(ke
 const home='flow://home/index.html'
 function route(name,fn){ipcMain.handle(name,async(e,...args)=>{
  if(e.senderFrame?.url!==home||e.sender!==win.webContents)throw Error('Нет доступа')
+ if(offline&&['likes','sync','site','browserLogin','open','check','changeLike'].includes(name))throw Error('Включён режим офлайн')
  return fn(...args)
 })}
 async function request(url,opts={}){
- let res=await ses.fetch(url,{...opts,redirect:'error',signal:AbortSignal.timeout(18000)})
+ let res=await ses.fetch(url,{redirect:'error',...opts,signal:AbortSignal.timeout(18000)})
  if(!res.ok)throw Error('SoundCloud · HTTP '+res.status+(res.status===401?' · проверь ключи доступа':''))
  return res
 }
-async function sync({token,client,secret,profile}){
+async function sync({token,client,secret,profile,head}){
  if(!token){
   if(!client||!secret||!profile)throw Error('Нужны профиль, Client ID и Client Secret')
   let r=await request('https://secure.soundcloud.com/oauth/token',{method:'POST',headers:{Authorization:'Basic '+Buffer.from(client+':'+secret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=client_credentials'})
@@ -41,7 +43,7 @@ async function sync({token,client,secret,profile}){
    }
    throw Error('Ошибка перенаправления API')
  }
- return collect(api,profile)
+ return collect(api,profile,head)
 }
 const exts=['mp3','wav','ogg','m4a','aac','flac','opus','webm']
 async function importFiles(kind){
@@ -50,10 +52,14 @@ async function importFiles(kind){
  if(r.canceled)return null
  if(list)return links(r.filePaths.map(f=>fs.readFileSync(f,'utf8')).join('\n'))
  let paths=folder?(await fs.promises.readdir(r.filePaths[0],{recursive:true,withFileTypes:true})).filter(d=>d.isFile()).map(d=>path.join(d.parentPath,d.name)):r.filePaths
- let rows=[],{parseFile}=await import('./metadata.mjs'),index=new Map([...files].map(([id,f])=>[f,id]))
+ for(const f of paths)watcher.allow(f)
+ return parseFiles(paths)
+}
+async function parseFiles(paths){
+ let rows=[],{parseFile}=await import('./metadata.mjs'),index=new Map([...files].map(([id,f])=>[f.toLowerCase(),id]))
  for(let f of paths){
   if(!exts.includes(path.extname(f).slice(1).toLowerCase()))continue
-  let id=index.get(f)||randomUUID(),meta
+  let id=index.get(f.toLowerCase())||randomUUID(),meta
   try{meta=await parseFile(f)}catch{}
   const picture=meta?.common.picture?.[0]?.data
   if(picture&&picture.length<12000000){
@@ -64,13 +70,13 @@ async function importFiles(kind){
   }
   let bits=path.parse(f).name.split(' - '), artist=bits.length>1?bits.shift():'На компьютере'
   rows.push({id,cover:!!picture,title:meta?.common.title||bits.join(' - '),artist:meta?.common.artist||artist,duration:meta?.format.duration||0})
-  index.set(f,id)
+  files.set(id,f)
  }
- for(let [f,id] of index)if(!files.has(id)&&!readRemoved.has(id))files.set(id,f)
+
  save('files',[...files])
  return rows
 }
-const readRemoved=new Set()
+
 if(!app.requestSingleInstanceLock())app.quit()
 else app.whenReady().then(async()=>{
  app.on('second-instance',()=>{if(win){win.restore();win.focus()}})
@@ -79,6 +85,10 @@ else app.whenReady().then(async()=>{
  db.exec('CREATE TABLE IF NOT EXISTS covers(id TEXT PRIMARY KEY,value BLOB)')
  files=new Map(read('files',[]))
  ses=session.defaultSession
+ offline=!!read('state',{}).offline
+ const guard=session=>session.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_,cb)=>cb({cancel:offline}))
+ guard(ses)
+ guard(session.fromPartition('persist:cloudflow-site'))
  ses.setPermissionRequestHandler((wc,p,cb)=>cb(false))
  ses.setPermissionCheckHandler(()=>false)
  ses.on('will-download',e=>e.preventDefault())
@@ -97,28 +107,36 @@ else app.whenReady().then(async()=>{
   if(!(u.hostname==='home'&&/^(index\.html|ui\.(js|css)|manrope-[\w-]+\.woff2|icon\.png)$/.test(f)||u.hostname==='bridge'&&/^widget\.(html|js)$/.test(f)))return new Response('',{status:404})
   return net.fetch(pathToFileURL(path.join(__dirname,f)).href)
  })
- win=new BrowserWindow({width:1320,height:850,minWidth:970,minHeight:690,backgroundColor:'#101011',titleBarStyle:'hidden',titleBarOverlay:{color:'#101011',symbolColor:'#c8c8ca',height:38},icon:path.join(__dirname,'icon.png'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,autoplayPolicy:'no-user-gesture-required'}})
+ win=new BrowserWindow({width:1320,height:850,minWidth:970,minHeight:690,backgroundColor:'#101011',titleBarStyle:'hidden',titleBarOverlay:{color:'#101011',symbolColor:'#c8c8ca',height:38},icon:path.join(__dirname,'icon.png'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false,autoplayPolicy:'no-user-gesture-required'}})
  win.removeMenu()
  win.webContents.setWindowOpenHandler(({url})=>{if(/^https:\/\/(www\.)?soundcloud\.com\//.test(url))shell.openExternal(url);return {action:'deny'}})
  win.webContents.on('will-navigate',e=>e.preventDefault())
+ watcher=folders({route,win,read,save,files,parse:parseFiles,exts})
+ const fileIds=s=>new Set(s.tracks.map(t=>t.localId||(!t.url?t.id:null)).filter(Boolean))
+ let prior=fileIds(read('state',{tracks:[]}))
  route('read',()=>({state:{...read('state',{}),pos:read('pos',0)},settings}))
  route('position',n=>save('pos',n))
  route('save',s=>{
-  let ids=new Set(s.tracks.map(t=>t.id))
+  let ids=fileIds(s)
   db.exec('BEGIN')
   try{
    save('state',s);save('pos',s.pos)
-   for(let k of files.keys())if(!ids.has(k)){
-     files.delete(k);readRemoved.add(k)
+   for(let k of prior)if(!ids.has(k)&&files.has(k)){
+     watcher.forget(files.get(k));files.delete(k)
      db.prepare('DELETE FROM covers WHERE id=?').run(k)
    }
    save('files',[...files])
-   db.exec('COMMIT')
+   db.exec('COMMIT');prior=ids
   }catch(e){db.exec('ROLLBACK');throw e}
  })
  route('import',importFiles)
  route('sync',sync)
- const applySite=await account({win,settings,route,read,save,request,sync})
+ const {apply:applySite,shutdown}=await account({win,settings,route,read,save,request,sync,isOffline:()=>offline})
+ route('offline',async value=>{
+   offline=!!value
+   if(offline){shutdown();await ses.closeAllConnections()}
+   return offline
+ })
  route('proxy',async p=>{await ses.setProxy(proxy(p));await applySite(p);await ses.closeAllConnections();save('proxy',p);settings=p})
  route('check',async()=>{
   const checks=await Promise.all([

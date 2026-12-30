@@ -1,7 +1,8 @@
+import {disk,mergeLibrary,synced,pollingDelay,INTERVAL} from './library.mjs'
 import {mix,links} from './core.mjs'
 export const api=window.flow
-export let s={tracks:[],queue:[],index:0,volume:65,mode:'random',history:{},pos:0,likes:[]}
-export let view={page:'Главная',query:'',dialog:'',notice:'',busy:false,playing:false,loaded:false,duration:0,serial:0,error:'',settings:{},widget:'',repeat:false}
+export let s={offline:false,autoSync:true,twoWay:false,remote:[],tracks:[],queue:[],index:0,volume:65,mode:'random',history:{},pos:0,likes:[]}
+export let view={roots:[],account:{},page:'Главная',query:'',dialog:'',notice:'',busy:false,playing:false,loaded:false,duration:0,serial:0,error:'',settings:{},widget:'',repeat:false}
 export let map=new Map()
 export const cur=()=>map.get(s.queue[s.index])
 const audio=new Audio()
@@ -22,6 +23,13 @@ export async function init(){
  Object.assign(s,state);map=new Map(s.tracks.map(t=>[t.id,t]))
  audio.volume=s.volume/100
  update({settings,duration:cur()?.duration||0})
+ update({roots:await api.roots(),account:await api.account()})
+ await scan()
+ refreshLikes()
+ setInterval(()=>refreshLikes(),INTERVAL)
+ setInterval(()=>{if(view.roots.length||s.tracks.some(t=>disk(t)||t.missing))scan()},12000)
+ window.addEventListener('offline',()=>{if(view.widget){let resume=view.playing;stop();if(resume)move(1)}update()})
+ window.addEventListener('online',()=>{update();refreshLikes()})
  api.track(row=>add([row]))
  api.siteError(note)
  api.key(k=>{if(k==='MediaPlayPause')toggle();if(k==='MediaTrackNext')move(1);if(k==='MediaTrackPrevious')move(-1)})
@@ -37,13 +45,86 @@ export async function task(fn){
 export function add(rows){
  if(!rows)return
  if(!rows.length)return note('Не найдено треков. Проверь формат файлов или ссылки.')
- const m=new Map(map),old=m.size
- for(let r of rows)m.set(r.id,{...m.get(r.id),...r})
- save({tracks:[...m.values()]});go('Коллекция');note('Добавлено треков: '+(m.size-old)+' · В коллекции: '+m.size)
+ const old=map.size
+ save(mergeLibrary(s,rows));go('Коллекция');note('Добавлено треков: '+(map.size-old)+' · В коллекции: '+map.size)
 }
 export const importKind=k=>task(async()=>add(await api.import(k)))
 export const paste=str=>add(links(str))
-export function like(id){save({likes:s.likes.includes(id)?s.likes.filter(x=>x!==id):[id,...s.likes]})}
+let scanning=false,syncing=false,blocked=0
+export function offline(){return s.offline||!navigator.onLine}
+export async function scan(){
+ if(scanning)return
+ scanning=true
+ try{
+   const res=await api.scan()
+   if(!res)return
+   const missing=new Set(res.missing),checked=new Set(res.checked)
+   const dirty=s.tracks.some(t=>checked.has(t.localId||t.id)&&!!t.missing!==missing.has(t.localId||t.id))
+   if(dirty||res.rows.length){
+     save(mergeLibrary(s,res.rows,missing))
+     if(res.rows.length)note('Файлов обнаружено или обновлено: '+res.rows.length)
+   }
+   update({folderStatus:res.failed.length?'Недоступно папок: '+res.failed.length:'Проверено в '+new Date().toLocaleTimeString('ru')})
+ }catch{update({folderStatus:'Ошибка проверки папок'})}
+ finally{scanning=false}
+}
+export async function folder(action,root){
+ const roots=await api.roots(action,root)
+ update({roots})
+ await scan()
+}
+export async function switchOffline(value){
+ const resume=value&&view.widget&&view.playing
+ if(value&&view.widget)stop()
+ await api.offline(value)
+ save({offline:value})
+ if(resume){if(disk(cur()))play(s.index,s.pos);else move(1)}
+ if(!value)refreshLikes()
+}
+export async function refreshLikes(manual=false){
+ if(syncing||offline()||!manual&&(!s.autoSync||Date.now()<blocked))return
+ syncing=true
+ try{
+   let account=await api.account()
+   update({account})
+   if(!manual&&(!account.configured||!account.connected))return
+   update({syncStatus:manual&&!account.connected?'Подтверди подключение в браузере…':'Проверяю лайки…'})
+   const rows=await api.likes(!manual)
+   if(offline())return
+   if(rows){
+     const old=new Set(s.remote)
+     const count=rows.filter(t=>!old.has(t.id)).length
+     save(synced(s,rows))
+     if(manual||count)note('Лайков SoundCloud: '+rows.length+' · Новых: '+count)
+   }
+   update({account:await api.account(),syncStatus:'Проверено в '+new Date().toLocaleTimeString('ru')})
+   blocked=0
+ }catch(e){
+   blocked=Date.now()+pollingDelay(e)-1000
+   const msg=/429/.test(String(e))?'Лимит SoundCloud. Пауза 15 минут.':e.message.split('Error: ').pop()
+   update({syncStatus:msg,account:await api.account()})
+   if(manual)note(msg)
+ }finally{syncing=false}
+}
+export async function like(id){
+ let t=map.get(id)
+ if(!t)return
+ let value=!s.likes.includes(id)
+ if(t.url&&s.twoWay&&view.account?.connected){
+   if(offline())return note('Для изменения лайка в SoundCloud нужен интернет')
+   if(syncing)return note('Дождись завершения синхронизации')
+   syncing=true
+   try{
+     const urn=await api.changeLike({url:t.url,urn:t.urn,value})
+     if(!map.has(id))return
+     map.get(id).urn=urn
+     s.remote=value?[id,...s.remote.filter(x=>x!==id)]:s.remote.filter(x=>x!==id)
+   }catch(e){return note('Лайк не изменён. '+e.message.split('Error: ').pop())}
+   finally{syncing=false}
+ }
+ save({likes:value?[id,...s.likes]:s.likes.filter(x=>x!==id)})
+}
+
 export function remove(id){
  let idx=s.queue.indexOf(id),current=cur()?.id===id
  if(current)stop()
@@ -68,25 +149,32 @@ function stop(){
 }
 function fail(){
  clearTimeout(timer)
- let error=cur()?.url?'Виджет недоступен. Проверь подключение или открой трек на сайте.':'Файл недоступен или формат не поддерживается.'
+ let error=view.widget?'Виджет недоступен. Проверь подключение или открой трек на сайте.':'Файл недоступен или формат не поддерживается.'
  update({playing:false,loaded:false,error});note(error)
- if(++failed<3&&s.index+1<s.queue.length)timer=setTimeout(()=>play(s.index+1),2500)
+ if(++failed<3&&s.index+1<s.queue.length)timer=setTimeout(()=>move(1,true),2500)
 }
-export function play(i,offset=0){
+export function play(i,offset=0,forceWeb=false){
+ let t=map.get(s.queue[i])
+ if(!t)return
+ if(!disk(t)&&(!t.url||offline()))return note('Трек недоступен офлайн')
  stop();recorded=false
  save({index:i,pos:offset})
- let t=cur();if(!t)return
  let serial=view.serial+1
  update({serial,loaded:true,duration:t.duration||0})
- if(t.url){
+ if(t.url&&(!disk(t)||forceWeb)){
   update({widget:'flow://bridge/widget.html#'+encodeURIComponent(JSON.stringify([t.url,s.volume]))})
   timer=setTimeout(fail,22000)
  }else{
-   audio.src='flow://home/audio/'+t.id
+   audio.src='flow://home/audio/'+disk(t)
    if(offset)audio.currentTime=offset
-   audio.play().catch(e=>{if(serial===view.serial&&e.name!=='AbortError'&&view.loaded)fail()})
+   audio.play().catch(e=>{
+     if(serial!==view.serial||e.name==='AbortError'||!view.loaded)return
+     if(t.url&&!offline())play(s.index,offset,true)
+     else fail()
+   })
  }
 }
+
 function tick(time){
  let write=Math.floor(time/5)!==Math.floor(s.pos/5)
  s.pos=time
@@ -94,8 +182,8 @@ function tick(time){
  update()
 }
 audio.onplaying=started
-audio.ontimeupdate=()=>{if(audio.hasAttribute('src')&&view.loaded&&!cur()?.url)tick(audio.currentTime)}
-audio.onpause=()=>{if(!cur()?.url&&audio.paused){update({playing:false});api.position(s.pos)}}
+audio.ontimeupdate=()=>{if(audio.hasAttribute('src')&&view.loaded&&!view.widget)tick(audio.currentTime)}
+audio.onpause=()=>{if(!view.widget&&audio.paused){update({playing:false});api.position(s.pos)}}
 audio.ondurationchange=()=>{if(isFinite(audio.duration))update({duration:audio.duration})}
 audio.onended=()=>move(1,true)
 window.addEventListener('message',e=>{
@@ -111,24 +199,29 @@ window.addEventListener('message',e=>{
 })
 export function start(rows=s.tracks,shuffle=true,index=0){
  if(!rows.length)return update({dialog:'Добавить музыку'})
- let ids=rows.map(t=>t.id)
+ let chosen=rows[index]
+ const ids=rows.filter(t=>disk(t)||t.url&&!offline()).map(t=>t.id)
+ if(!ids.length)return note('Нет доступных файлов. Добавь папку с музыкой.')
+ if(!shuffle&&!ids.includes(chosen.id))return note('Трек недоступен офлайн')
  s.queue=shuffle?mix(ids,s.mode,s.history):ids
  failed=0
- play(index)
+ play(shuffle?0:ids.indexOf(chosen.id))
 }
 export function move(d,auto=false){
  if(!cur())return
- if(auto&&view.repeat)return play(s.index)
- if(s.index+d>=s.queue.length){
-   if(!auto)return note('Это последний трек в очереди')
-   stop();save({pos:0,queue:[],index:0});return note('Очередь закончилась')
+ if(auto&&view.repeat&&(disk(cur())||cur().url&&!offline()))return play(s.index)
+ for(let i=s.index+d;i>=0&&i<s.queue.length;i+=d){
+   const t=map.get(s.queue[i])
+   if(disk(t)||t?.url&&!offline())return play(i)
  }
- play(Math.max(0,s.index+d))
+ if(!auto)return note('Больше нет доступных треков в этом направлении')
+ stop();save({pos:0,queue:[],index:0});note('Очередь закончилась')
 }
+
 export function toggle(){
  if(!cur())return start()
- if(!view.loaded)return play(s.index,s.pos)
- if(cur().url)send('toggle')
+ if(!view.loaded){if(offline()&&!disk(cur()))return move(1);return play(s.index,s.pos)}
+ if(view.widget)send('toggle')
  else if(audio.paused)audio.play().catch(fail)
  else audio.pause()
 }

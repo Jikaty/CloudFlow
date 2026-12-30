@@ -28,7 +28,7 @@ export function proxy(p){
   if(!['http','socks5'].includes(p.mode)||!/^([a-z0-9_-]+\.)*[a-z0-9_-]+$/i.test(p.host)||!Number.isInteger(+p.port)||+p.port<1||+p.port>65535)throw Error('Проверь адрес и порт прокси')
   return {mode:'fixed_servers',proxyRules:p.mode+'://'+p.host+':'+Number(p.port)}
 }
-export async function collect(api,profile){
+export async function collect(api,profile,head=null){
   let path='/me/likes/tracks'
   if(profile){
     let name=profile.trim().replace(/^https:\/\/(?:www\.)?soundcloud\.com\//,'').replace(/\/(likes)?\/?$/,'')
@@ -43,9 +43,10 @@ export async function collect(api,profile){
     if(u.origin!=='https://api.soundcloud.com'||seen.has(u.href))throw Error('Некорректная ссылка следующей страницы')
     seen.add(u.href)
     let obj=await api(u.pathname+u.search)
+    if(head&&seen.size===1&&head(obj))return null
     for(let item of obj.collection??obj){
       let t=item.track||item, row=links(t.permalink_url||'')[0]
-      if(row&&t.sharing!=='private')tracks.set(row.id,{...row,artist:t.user?.username||row.artist,title:t.title||row.title,duration:t.duration/1000})
+      if(row&&t.sharing!=='private')tracks.set(row.id,{...row,urn:t.urn||(t.id?"soundcloud:tracks:"+t.id:undefined),artist:t.user?.username||row.artist,title:t.title||row.title,duration:t.duration/1000})
     }
     next=obj.next_href
   }
