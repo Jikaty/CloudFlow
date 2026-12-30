@@ -2,7 +2,7 @@ import {disk,mergeLibrary,synced,pollingDelay,INTERVAL} from './library.mjs'
 import {importBatch} from './liked-page.mjs'
 import {mix,links} from './core.mjs'
 export const api=window.flow
-export let s={playlists:[],offline:false,autoSync:true,twoWay:false,remote:[],tracks:[],queue:[],index:0,volume:65,shuffle:false,sourceOrder:[],mode:'random',history:{},pos:0,likes:[],repeat:'off'}
+export let s={playlists:[],offline:false,autoSync:true,twoWay:false,remote:[],tracks:[],queue:[],index:0,volume:65,mode:'random',history:{},pos:0,likes:[],repeat:'off'}
 export let view={copies:new Set(),copying:false,roots:[],account:{},downloads:{},downloadDir:'',page:'Главная',query:'',dialog:'',notice:'',busy:false,playing:false,loaded:false,duration:0,serial:0,error:'',settings:{},widget:''}
 export let map=new Map()
 export const cur=()=>map.get(s.queue[s.index])
@@ -26,6 +26,7 @@ export async function init(){
  let {state,settings}=await api.read()
  Object.assign(s,state);map=new Map(s.tracks.map(t=>[t.id,t]))
  if(!['off','all','one'].includes(s.repeat))s.repeat='off'
+ delete s.shuffle;delete s.sourceOrder
  audio.volume=s.volume/100
  update({settings,duration:cur()?.duration||0})
  update({roots:await api.roots(),account:await api.account()})
@@ -392,25 +393,9 @@ export function start(rows=s.tracks,shuffle=true,index=0){
  const ids=rows.filter(t=>disk(t)||t.url&&!offline()).map(t=>t.id)
  if(!ids.length)return note('Нет доступных файлов. Добавь папку с музыкой.')
  if(!shuffle&&!ids.includes(chosen.id))return note('Трек недоступен офлайн')
- if(shuffle)s.shuffle=true
- s.sourceOrder=s.shuffle?ids:[]
- s.queue=shuffle?mix(ids,s.mode,s.history):s.shuffle
-   ?[chosen.id,...mix(ids.filter(id=>id!==chosen.id),s.mode,s.history)]
-   :ids
+ s.queue=shuffle?mix(ids,s.mode,s.history):ids
  failed=0
- play(s.shuffle?0:ids.indexOf(chosen.id))
-}
-export function toggleShuffle(){
- if(!cur())return save({shuffle:!s.shuffle})
- if(!s.shuffle){
-   const rest=mix(s.queue.slice(s.index+1),s.mode,s.history)
-   return save({shuffle:true,sourceOrder:s.queue,queue:[...s.queue.slice(0,s.index+1),...rest]})
- }
- // Keep edits to queue membership, including songs added via “Play next”.
- const remaining=new Set(s.queue)
- const queue=(s.sourceOrder||[]).filter(id=>remaining.delete(id))
- queue.push(...remaining)
- save({shuffle:false,queue,index:queue.indexOf(cur().id),sourceOrder:[]})
+ play(shuffle?0:ids.indexOf(chosen.id))
 }
 export function move(d,auto=false){
  if(!cur())return
@@ -426,14 +411,14 @@ export function move(d,auto=false){
   }
  }
  if(!auto)return note('Больше нет доступных треков в этом направлении')
- stop();save({pos:0,queue:[],sourceOrder:[],index:0});note('Очередь закончилась')
+ stop();save({pos:0,queue:[],index:0});note('Очередь закончилась')
 }
 export function cycleRepeat(){
  save({repeat:s.repeat==='off'?'all':s.repeat==='all'?'one':'off'})
 }
 
 export function toggle(){
- if(!cur())return start(s.tracks,s.shuffle,Math.max(0,s.tracks.findIndex(t=>disk(t)||t.url&&!offline())))
+ if(!cur())return start()
  if(!view.loaded){if(offline()&&!disk(cur()))return move(1);return play(s.index,s.pos)}
  if(view.widget)send('toggle')
  else if(audio.paused)audio.play().catch(fail)
@@ -451,7 +436,7 @@ export function nextTrack(track){
  save({queue,index})
  note('Следующим играет «'+track.title+'»')
 }
-export function reshuffle(){save({shuffle:true,sourceOrder:s.shuffle?s.sourceOrder:s.queue,queue:[...s.queue.slice(0,s.index+1),...mix(s.queue.slice(s.index+1),s.mode,s.history)]});note('Остаток очереди перемешан')}
+export function reshuffle(){save({queue:[...s.queue.slice(0,s.index+1),...mix(s.queue.slice(s.index+1),s.mode,s.history)]});note('Остаток очереди перемешан')}
 export function reorder(a,b){
  if(a<=s.index||b<=s.index||a>=s.queue.length||b>=s.queue.length)return
  let q=s.queue.slice();q.splice(b,0,...q.splice(a,1));save({queue:q})

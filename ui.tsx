@@ -2,13 +2,13 @@ import {ApiSettings,Availability,Explore,discover,activeDownload,downloadLabel} 
 import {Compass,Radio} from 'lucide-react'
 import {Duration,usePlayerLength} from './Duration'
 import {ListPlus,Download,Ellipsis} from 'lucide-react'
-import {nextTrack,toggleShuffle,cycleRepeat} from './player'
+import {nextTrack,cycleRepeat} from './player'
 import {disk} from './library.mjs'
 import {WifiOff,HardDrive,FileX} from 'lucide-react'
 import {likedDownloads,downloadLikes,stopLikedDownloads,copyLikes,stopCopies,scan,folder,refreshLikes,switchOffline,offline,startDownload,cancelDownload,chooseDownloadDir} from './player'
 import React,{useEffect,useState,useSyncExternalStore,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Home,LibraryBig,Heart,History,ListMusic,Settings2,Search,Plus,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,Repeat1,Volume2,VolumeX,Music2,Cloud,Folder,FolderPlus,FileAudio,ChevronRight,ChevronUp,ChevronDown,X,ExternalLink,Trash2,SlidersHorizontal,Link,FileUp,AudioLines,Globe,Check,Disc3} from 'lucide-react'
+import {Home,LibraryBig,Heart,History,ListMusic,Settings2,Search,Plus,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,Volume2,VolumeX,Music2,Cloud,Folder,FolderPlus,FileAudio,ChevronRight,ChevronUp,ChevronDown,X,ExternalLink,Trash2,SlidersHorizontal,Link,FileUp,AudioLines,Globe,Check,Disc3} from 'lucide-react'
 import '@fontsource-variable/manrope'
 import './style.css'
 import {Wave} from './Wave'
@@ -317,7 +317,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.13.2 · Windows x64</p></div>
+ <p>CloudFlow 0.13.3 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
@@ -419,11 +419,11 @@ function Player(){
   <div className="progress"><Range label="Позиция" value={s.pos} max={length} fn={seek}/></div>
   <div className="track"><Info t={t} player/></div>
   <div className="controls">
-   <Btn i={Shuffle} tip="Перемешивание" pressed={s.shuffle} active={s.shuffle} fn={toggleShuffle}/>
+   <Btn i={Shuffle} tip="Новый микс" fn={()=>start()}/>
    <Btn i={SkipBack} tip="Назад" disabled={!t} fill fn={()=>move(-1)}/>
    <Btn i={v.playing?Pause:Play} size={23} cls="round" fill tip={v.playing?'Пауза':'Слушать'} fn={toggle}/>
    <Btn i={SkipForward} tip="Далее" disabled={!t} fill fn={()=>move(1)}/>
-   <Btn i={repeat==='one'?Repeat1:Repeat} tip={repeatTip} pressed={repeat!=='off'} active={repeat!=='off'} fn={cycleRepeat}/>
+   <Btn i={Repeat} tip={repeatTip} pressed={repeat!=='off'} active={repeat!=='off'} fn={cycleRepeat}/>
    <Btn i={Heart} tip={yes?'Убрать из лайков':'Нравится'} disabled={!t} pressed={yes} fn={()=>like(t.id)} active={yes} fill={yes}/>
   </div>
   <div className="right">

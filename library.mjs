@@ -53,7 +53,7 @@ export function mergeLibrary(state,incoming=[],missing=null,binding=null){
    delete history[from]
  }
  const playlists=(state.playlists||[]).map(p=>({...p,ids:unique(p.ids)}))
- return {...(state.sourceOrder?{sourceOrder:unique(state.sourceOrder)}:{}),playlists,tracks:[...map.values()],history,likes:unique(state.likes),queue,index:Math.max(0,queue.indexOf(current))}
+ return {playlists,tracks:[...map.values()],history,likes:unique(state.likes),queue,index:Math.max(0,queue.indexOf(current))}
 }
 export function synced(state,rows){
  const merged=mergeLibrary(state,rows),old=new Set(state.remote||[])

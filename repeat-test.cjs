@@ -50,7 +50,9 @@ assert.deepEqual(seq.slice(0,4),[0,1,2,0])
 // Track loop: current track restarts without advancing
 await click('Повтор очереди')
 await control('Повтор трека').waitFor()
-assert.match(await control('Повтор трека').locator('svg').getAttribute('class'),/repeat-1/)
+const icon=await control('Повтор трека').locator('svg').getAttribute('class')
+assert.match(icon,/lucide-repeat\b/)
+assert.doesNotMatch(icon,/repeat-1/)
 const one=await waitState(st=>st.repeat==='one'&&st.index===0)
 const id=one.queue[0],count=one.history[id].count
 const again=await waitState(st=>st.repeat==='one'&&st.index===0&&st.queue.length===3&&(st.history[id]?.count||0)>=count+2)
