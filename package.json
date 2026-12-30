@@ -1,9 +1,9 @@
 {
   "name": "cloudflow",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "",
   "scripts": {
-    "test": "node --test core.test.mjs authorize.test.mjs library.test.mjs",
+    "test": "node --test core.test.mjs authorize.test.mjs library.test.mjs liked-page.test.mjs transfer.test.mjs",
     "build": "node build.cjs",
     "start": "..\\runtime\\electron.exe app"
   },
@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@electron/asar": "^4.3.4",
+    "linkedom": "^0.18.15",
     "pe-library": "^2.0.3",
     "png-to-ico": "^3.0.2",
     "resedit": "^3.1.1",

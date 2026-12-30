@@ -63,10 +63,19 @@ function Rows({rows,queue=false}){
  {!queue&&<Btn i={Trash2} tip="Убрать из коллекции" size={16} fn={()=>update({dialog:'Убрать из коллекции?',remove:id})}/>}
  </div>})}{rows.length>limit&&<button className="pill" onClick={()=>set(limit+100)}>Показать ещё</button>}</>
 }
+function Transfer(){
+ if(offline())return null
+ return <section className="transfer">
+ <button className={v.transferring?'pill':'yellow'} onClick={()=>v.transferring?api.stopSite():api.importSite()}>
+ {v.transferring?<X size={16}/>:<Heart size={16}/>}{v.transferring?'Остановить':'Перенести лайки'}</button>
+ <div aria-live="polite">{v.transferText||'Из открытой библиотеки SoundCloud в «Мне нравится». Новые ссылки сохраняются по мере загрузки.'}</div>
+ </section>
+}
 function Library(){
  let page=v.query?'Поиск':v.page,i=names.indexOf(page),queue=i===4
  let rows=queue?s.queue.slice(s.index).map(id=>map.get(id)):i===3?historyRows():i===2?s.likes.map(id=>map.get(id)):s.tracks.filter(t=>i===5?t.url:i===6?disk(t):(t.artist+' '+t.title).toLowerCase().includes(v.query.toLowerCase()))
  return <><h1>{page} <span>{rows.length}</span></h1>
+ {i===2&&<Transfer/>}
  {i===5&&<WebAccount compact/>}<div className="flex">{i===6&&<button className="pill" onClick={()=>task(()=>folder('add'))}><FolderPlus size={16}/>Следить за папкой</button>}{rows.length>0&&<button className="yellow" onClick={()=>queue?reshuffle():start(rows)}><Shuffle size={18}/>{queue?'Перемешать оставшиеся':'Перемешать'}</button>}
  {i===5?<button className="pill" onClick={()=>open('SoundCloud')}><Cloud size={18}/>Аккаунт и импорт</button>:<button className="pill" onClick={addDialog}><Plus size={18}/>Добавить музыку</button>}</div>
  {rows.length?<Rows key={page+v.query} rows={rows} queue={queue}/>:<div className="empty"><Disc3 size={55}/><h3>{v.query?'Ничего не найдено':i===2?'Нажми на сердечко рядом с треком':queue?'Запусти микс, чтобы создать очередь':i===3?'История пока пуста':'Здесь пока нет музыки'}</h3></div>}</>
@@ -109,7 +118,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.4.1 · Windows x64</p></div>
+ <p>CloudFlow 0.5.0 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
@@ -118,13 +127,14 @@ function WebAccount({compact=false}){
  const visit=(page)=>task(async()=>{if(v.playing)toggle();await api.site(page)})
  if(offline())return <p>Офлайн · подключение к SoundCloud приостановлено.</p>
  return <section className="account">
- <div className="flex"><button className="yellow" onClick={()=>visit('login')}><Cloud size={18}/>Войти в SoundCloud</button>
+ <Transfer/>
+ <div className="flex"><button className="pill" onClick={()=>visit('login')}><Cloud size={18}/>Войти в SoundCloud</button>
  <button className="pill" onClick={()=>visit('likes')}><Heart size={16}/>Мои лайки</button></div>
  <p>Вход на сайте SoundCloud в отдельном окне. Чтобы добавить трек в микс, нажми правой кнопкой на его название и выбери «Добавить трек в CloudFlow».</p>
  {account.configured&&<div className="flex"><button className="pill" disabled={v.busy} onClick={()=>task(async()=>{try{await refreshLikes(true)}finally{await refresh()}})}>{v.busy?'Подключение…':account.connected?'Обновить лайки':'Подключить лайки через браузер'}</button>
  {account.connected&&<button disabled={v.busy} onClick={()=>task(async()=>{try{await api.unlink();save({twoWay:false})}finally{await refresh()}})}>Отключить</button>}</div>}
  {!compact&&<>
- {!account.configured&&<p>Для автоматического импорта лайков нужна регистрация CloudFlow в SoundCloud API. Вход на сайт доступен без неё.</p>}
+ {!account.configured&&<p>Для переноса по кнопке ключи не нужны. Фоновая проверка каждую минуту и отправка лайков на сайт требуют OAuth.</p>}
  <button className="source" onClick={()=>api.browserLogin()}>Открыть вход в браузере <ExternalLink size={16}/></button>
  <p>Браузер использует собственную сессию. Она не переносится в CloudFlow.</p>
  <button className="pill" onClick={()=>task(async()=>{await api.forgetSite();note('Сессия сайта удалена с этого компьютера')})}>Очистить сессию сайта в CloudFlow</button>
@@ -185,5 +195,6 @@ function App(){
  </main><Player/>{v.dialog&&<Dialog key={v.dialog}/>}{v.notice&&<div className="notice">{v.notice}</div>}</>
 }
 init().then(()=>createRoot(document.getElementById('root')).render(<App/>))
+
 
 

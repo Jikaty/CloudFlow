@@ -1,4 +1,5 @@
 import {disk,mergeLibrary,synced,pollingDelay,INTERVAL} from './library.mjs'
+import {importBatch} from './liked-page.mjs'
 import {mix,links} from './core.mjs'
 export const api=window.flow
 export let s={offline:false,autoSync:true,twoWay:false,remote:[],tracks:[],queue:[],index:0,volume:65,mode:'random',history:{},pos:0,likes:[]}
@@ -24,6 +25,30 @@ export async function init(){
  audio.volume=s.volume/100
  update({settings,duration:cur()?.duration||0})
  update({roots:await api.roots(),account:await api.account()})
+ let imported=[]
+ api.importStatus(({state,count=0,rows=[]})=>{
+   if(state==='starting'){
+     imported=[]
+     go('Мне нравится')
+     update({transferring:true,transferText:'Открываю лайки SoundCloud…'})
+     return
+   }
+   if(rows.length){
+     imported.push(...rows.map(t=>t.id))
+     save(importBatch(s,rows,imported))
+   }
+   const messages={
+     reading:'Найдено треков: '+count+' · Загружаю список…',
+     end:'Перенос завершён · Найдено треков: '+count,
+     partial:'Загрузка остановилась · Перенесено: '+count+'. Повтори перенос для проверки.',
+     stopped:'Перенос остановлен · Найдено: '+count,
+     login:'Открой «Мои лайки» в окне SoundCloud и нажми «Перенести лайки» в меню окна.',
+     error:'Не удалось загрузить лайки. Проверь подключение и повтори перенос.',
+     empty:'Не нашёл ссылок на треки. Проверь вход и загрузку страницы «Мои лайки».'
+   }
+   update({transferring:state==='reading',transferText:messages[state]})
+   if(state!=='reading'){note(messages[state]);imported=[]}
+ })
  await scan()
  refreshLikes()
  setInterval(()=>refreshLikes(),INTERVAL)

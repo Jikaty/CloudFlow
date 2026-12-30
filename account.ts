@@ -1,6 +1,7 @@
 import {session, BrowserWindow, Menu, shell, safeStorage} from 'electron'
 import {links,proxy} from './core.mjs'
 import {authorize} from './authorize.mjs'
+import {readLikesPage,scanLikes} from './liked-page.mjs'
 
 const pages={login:'https://soundcloud.com/signin',likes:'https://soundcloud.com/you/likes',home:'https://soundcloud.com/'}
 function allowed(url:string){
@@ -45,6 +46,42 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
      if(items.length)Menu.buildFromTemplate(items).popup({window:w})
    })
  }
+ let active=false,abort=false
+ function notify(data){
+   if(!win.isDestroyed())win.webContents.send('importStatus',data)
+ }
+ async function transfer(){
+   if(active||isOffline())return
+   active=true;abort=false
+   let count=0,buffer=[],sentAt=0
+   const send=(rows,n)=>{
+     count=n
+     if(site&&!site.isDestroyed())site.setTitle('Перенос лайков · '+n+'  —  SoundCloud')
+     buffer.push(...rows)
+     if(!n||!sentAt||buffer.length>=100||Date.now()-sentAt>=2000){
+       notify({state:'reading',rows:buffer.splice(0),count})
+       if(n)sentAt=Date.now()
+     }
+   }
+   notify({state:'starting'})
+   const isLikes=()=>site&&!site.isDestroyed()&&/^https:\/\/soundcloud\.com\/you\/likes\/?(?:[?#]|$)/.test(site.webContents.getURL())
+   try{
+     if(!isLikes())await show('likes')
+     if(!isLikes())return notify({state:'login',count})
+     const w=site
+     const cancelled=()=>abort||site!==w||!isLikes()||isOffline()||win.isDestroyed()
+     const result=await scanLikes({
+       cancelled,report:send,
+       read:first=>w.webContents.executeJavaScriptInIsolatedWorld(105,[{code:'('+readLikesPage.toString()+')('+first+')'}])
+     })
+     notify({state:result.reason,count,rows:buffer.splice(0)})
+     if(!w.isDestroyed())w.setTitle('SoundCloud · Найдено треков: '+count)
+     if(count&&!win.isDestroyed())win.focus()
+   }catch{notify({state:count?'partial':'error',count,rows:buffer.splice(0)})}
+   finally{active=false}
+ }
+ route('importSite',()=>{if(!isOffline())void transfer()})
+ route('stopSite',()=>{abort=true})
  async function show(page){
    if(!Object.hasOwn(pages,page))throw Error('Неизвестный раздел')
    if(!site||site.isDestroyed()){
@@ -53,6 +90,7 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
      w.on('closed',()=>{site=null})
      const open=p=>()=>show(p).catch(()=>{})
      w.setMenu(Menu.buildFromTemplate([
+       {label:'Перенести лайки',click:()=>void transfer()},{label:'Стоп',click:()=>{abort=true}},
        {label:'Вход',click:open('login')},{label:'Мои лайки',click:open('likes')},{label:'Главная',click:open('home')},
        {label:'Назад',click:()=>w.webContents.navigationHistory.goBack()},
        {role:'reload',label:'Обновить'},

@@ -109,3 +109,4 @@ iframe{flex:1;height:128px;border:0;border-radius:12px}
 .network.local{background:#ffda25;color:#111}
 header{gap:12px}.search{margin-right:auto;min-width:120px}.network{padding-inline:14px}
 @media(max-width:1100px){kbd{display:none}.flex{flex-wrap:wrap}}
+.transfer{display:flex;align-items:center;gap:17px;padding:17px;border-radius:17px;background:#28282b;margin:14px 0;color:#d7d7df;font-weight:600;line-height:1.55}.transfer div{max-width:520px}.modal .transfer{align-items:flex-start;flex-direction:column;gap:10px}.transfer button{flex:none}
