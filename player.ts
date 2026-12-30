@@ -14,8 +14,10 @@ export function update(props={}){
  Object.assign(view,props);revision++;sub()
 }
 export function save(props={}){
+ const previous=props.likes&&s.autoCheck&&view.account.configured?new Set(s.likes):null
  Object.assign(s,props)
  if(props.tracks)map=new Map(s.tracks.map(t=>[t.id,t]))
+ if(previous)void inspectLikes(s.likes.filter(id=>!previous.has(id)).map(id=>map.get(id)),true)
  if((props.likes||props.tracks||props.autoCopies)&&s.autoCopies)scheduleCopies()
  api.save(s).catch(e=>note('Не удалось сохранить библиотеку'))
  update()
@@ -169,12 +171,13 @@ export async function folder(action,root){
 }
 export async function switchOffline(value){
  const resume=value&&view.widget&&view.playing
- if(value&&view.widget)stop()
+ if(value){cancelChecks();if(view.widget)stop()}
  await api.offline(value)
  save({offline:value})
  if(resume){if(disk(cur()))play(s.index,s.pos);else move(1)}
  if(!value)refreshLikes()
 }
+let nextOAuth=0
 export async function refreshLikes(manual=false){
  if(syncing||view.transferring||offline()||!manual&&(!s.autoSync||Date.now()<blocked))return
  syncing=true
@@ -185,14 +188,24 @@ export async function refreshLikes(manual=false){
      if(s.webImportedAt&&s.autoSync&&!view.transferring)await api.importSite(true)
      return
    }
+   if(!manual&&Date.now()<nextOAuth)return
+   nextOAuth=Date.now()+300000
    update({syncStatus:manual&&!account.connected?'Подтверди подключение в браузере…':'Проверяю лайки…'})
    const rows=await api.likes(!manual)
    if(offline())return
    if(rows){
      const old=new Set(s.remote)
      const count=rows.filter(t=>!old.has(t.id)).length
-     save(synced(s,rows))
-     if(manual||count)note('Лайков SoundCloud: '+rows.length+' · Новых: '+count)
+     let available=0
+     const clean=rows.map(({downloadable,...t})=>{
+      if(typeof downloadable==='boolean'){
+       checks.set(t.url,downloadable)
+       if(s.autoCheck&&downloadable&&!old.has(t.id)&&!disk(map.get(t.id)))available++
+      }
+      return t
+     })
+     save(synced(s,clean))
+     if(manual||count)note('Лайков SoundCloud: '+rows.length+' · Новых: '+count+(available?' · Можно скачать на сайте: '+available:''))
    }
    update({account:await api.account(),syncStatus:'Проверено в '+new Date().toLocaleTimeString('ru')})
    blocked=0
@@ -350,3 +363,52 @@ export function reorder(a,b){
  let q=s.queue.slice();q.splice(b,0,...q.splice(a,1));save({queue:q})
 }
 
+
+export const checks=new Map()
+const backlog=new Map()
+let running=false,generation=0
+export function cancelChecks(){
+ generation++
+ backlog.clear()
+ update({checkCount:0,checkMessage:'Проверка остановлена'})
+}
+export async function inspectLikes(rows,automatic=false){
+ if(!view.account.configured||offline())return
+ for(const t of rows)if(t?.url&&!disk(t)&&(!automatic||!checks.has(t.url)))backlog.set(t.url,automatic)
+ if(running)return
+ running=true
+ let failures=0
+ try{
+  while(backlog.size&&!offline()&&view.account.configured){
+   const [url,notify]=backlog.entries().next().value
+   const gen=generation
+   update({checkCount:backlog.size,checkMessage:''})
+   try{
+    const flag=await api.catalog({kind:'check',url})
+    if(gen!==generation)continue
+    checks.set(url,flag)
+    failures=0
+    if(notify&&flag===true&&s.likes.includes(url))note('Загрузка разрешена на SoundCloud · '+map.get(url)?.title)
+   }catch(e){
+    if(gen!==generation)continue
+    if(/429|401|403/.test(e.message)||++failures>=3){
+     update({checkMessage:/429/.test(e.message)?'Лимит SoundCloud. Повтори через 15 минут.':'Проверка прервана. Проверь подключение и ключи.'})
+     break
+    }
+    checks.delete(url)
+   }
+   backlog.delete(url)
+   update({checkCount:backlog.size})
+   if(backlog.size)await new Promise(r=>setTimeout(r,1500))
+  }
+ }finally{
+  running=false;backlog.clear()
+  update({checkCount:0,checkMessage:view.checkMessage||'Проверка завершена'})
+ }
+}
+export function keepTrack(t){
+ if(!map.has(t.id)){
+  const {id,url,title,artist,urn}=t
+  save(mergeLibrary(s,[{id,url,title,artist,urn}]))
+ }
+}

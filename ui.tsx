@@ -1,3 +1,5 @@
+import {ApiSettings,Availability,Explore,discover} from './Explore'
+import {Compass,Radio} from 'lucide-react'
 import {Duration,usePlayerLength} from './Duration'
 import {ListPlus,Download,Ellipsis} from 'lucide-react'
 import {nextTrack} from './player'
@@ -11,8 +13,8 @@ import '@fontsource-variable/manrope'
 import './style.css'
 import {Wave} from './Wave'
 import {s,view as v,api,subscribe,snapshot,init,cur,map,update,save,go,add,paste,task,note,detachAudio,chooseAudio,importKind,like,remove,start,play,move,volume,seek,toggle,reshuffle,reorder} from './player'
-const names=['Главная','Все треки','Лайкнутые','История','Очередь','SoundCloud','На компьютере','Настройки','Коллекция']
-const icons=[Home,Music2,Heart,History,ListMusic,Cloud,Folder,Settings2,LibraryBig]
+const names=['Главная','Все треки','Лайкнутые','История','Очередь','SoundCloud','На компьютере','Настройки','Коллекция','Обзор','Офлайн-копии']
+const icons=[Home,Music2,Heart,History,ListMusic,Cloud,Folder,Settings2,LibraryBig,Compass,HardDrive]
 const open=dialog=>update({dialog})
 const addDialog=()=>open('Добавить музыку')
 function clock(n=0){
@@ -24,10 +26,10 @@ function Btn({i:I,tip,fn,active=false,size=20,fill=false,cls='',disabled=false})
 }
 function Nav(){
  return <aside><div className="brand"><img src="icon.png"/>CloudFlow</div>
- {[0,2,8,3,7].map(i=>{
+ {[0,9,2,8,3,10,7].map(i=>{
  const I=icons[i]
  const selected=!v.query&&v.page===names[i]
- return <button key={i} className={(selected?'selected ':'')+(i===7?'bottom':'')} onClick={()=>go(names[i])}><I size={20}/>{names[i]}</button>
+ return <button key={i} className={(selected?'selected ':'')+(i===7?'bottom':'')} onClick={()=>i===9?discover():go(names[i])}><I size={20}/>{names[i]}</button>
  })}</aside>
 }
 function Mode(){
@@ -38,7 +40,7 @@ function Dashboard(){
  <button className="mix" onClick={()=>start()}><span><Play size={31} fill="currentColor"/></span>Мой микс</button>
  <p>{s.tracks.length?offline()?'Только музыка с компьютера':'Все треки без повторов':'Добавь музыку, чтобы запустить микс'}</p>
  <button className="pill" onClick={()=>open('Настроить микс')}><SlidersHorizontal size={16}/> Настроить</button></div></section>
- <div className="heading"><h2>Моя музыка</h2><button className="allTracks" onClick={()=>go(names[1])}>Все треки<ChevronRight size={17}/></button></div>
+ <div className="heading"><h2>Моя музыка</h2><button className="allTracks" onClick={()=>discover()}><Compass size={17}/>Обзор</button><button className="allTracks" onClick={()=>go(names[1])}>Все треки<ChevronRight size={17}/></button></div>
  <div className="cards">{[2,5,6].map((i,j)=>{
  let I=icons[i],n=i===2?s.likes.length:s.tracks.filter(t=>i===5?t.url:disk(t)).length
  return <button key={i} className={'card c'+j} onClick={()=>n?go(names[i]):i===5?open('SoundCloud'):i===6?addDialog():go(names[2])}>
@@ -101,6 +103,7 @@ function TrackMenu({t,playlist,queue,current}){
  return <>
   <button className="icon more" aria-label="Действия с треком" title="Действия с треком" onClick={toggleMenu}><Ellipsis size={21}/></button>
   <div ref={ref} popover="auto" className="trackMenu">
+   {t.url&&v.account.configured&&!offline()&&action(Radio,'Найти похожие',()=>discover(t))}
    {action(ListPlus,'Добавить в плейлист',()=>update({dialog:'Добавить в плейлист',addId:t.id}))}
    {action(Play,'Играть следующим',()=>nextTrack(t),current||!cur()||(!disk(t)&&offline()))}
    {t.url&&!disk(t)&&action(Download,'Сохранить офлайн',()=>update({dialog:'Сохранить офлайн',download:t.url}))}
@@ -237,15 +240,17 @@ function Library(){
  let rows=React.useMemo(()=>queue?s.queue.slice(s.index).map(id=>map.get(id)):i===3?historyRows():i===2?s.likes.map(id=>map.get(id)):s.tracks.filter(t=>i===5?t.url:i===6?disk(t):(t.artist+' '+t.title).toLowerCase().includes(v.query.toLowerCase())),[i,v.query,s.queue,s.index,s.history,s.likes,s.tracks,v.playing])
  React.useLayoutEffect(()=>{if(v.query)document.querySelector('article').scrollTop=0},[v.query])
  const [missingOnly,setMissingOnly]=useState(false)
- const [toolsOpen,setToolsOpen]=useState(false)
+ const [toolsOpen,setToolsOpen]=useState(!!v.showTools)
+ useEffect(()=>{v.showTools=false},[])
  const all=rows
  if(i===2&&missingOnly)rows=rows.filter(t=>!disk(t))
  return <><h1>{page} <span>{rows.length}</span></h1>
+ {v.query&&<button className="pill" onClick={()=>discover(null,v.query)}><Cloud size={18}/>Искать в SoundCloud</button>}
  {i===3&&!rows.length&&s.tracks.length>0&&<button className="yellow" onClick={()=>start()}><Play size={16}/>Запустить микс</button>}
  {queue&&rows.length>0&&<p className="queueLabel">Сейчас играет · Далее {rows.length-1}</p>}
  {i===2&&<>
  {(!s.webImportedAt||v.transferring)&&<Transfer/>}
- <details className="likeTools" onToggle={e=>{setToolsOpen(e.currentTarget.open);if(!e.currentTarget.open)setMissingOnly(false)}}>
+ <details open={toolsOpen} className="likeTools" onToggle={e=>{setToolsOpen(e.currentTarget.open);if(!e.currentTarget.open)setMissingOnly(false)}}>
  <summary>{offline()?'Копии на ПК':'Импорт и офлайн-копии'}</summary>
  {toolsOpen&&!!s.webImportedAt&&!v.transferring&&<Transfer/>}
  {toolsOpen&&<OfflineLikes all={all} filter={missingOnly} setFilter={setMissingOnly}/>}
@@ -266,7 +271,7 @@ function StoragePanel(){
  <button className="pill" onClick={()=>scan()}>Проверить сейчас</button></div>
  <p>{v.folderStatus} · На диске {s.tracks.filter(disk).length} из {s.tracks.length}</p>
  <h2>Лайки SoundCloud</h2>
- <label><input type="checkbox" checked={s.autoSync} onChange={()=>{save({autoSync:!s.autoSync});if(s.autoSync)refreshLikes()}}/> Проверять новые лайки каждую минуту</label>
+ <label><input type="checkbox" checked={s.autoSync} onChange={()=>{save({autoSync:!s.autoSync});if(s.autoSync)refreshLikes()}}/> Проверять новые лайки {connected?'раз в 5 минут':'каждую минуту'}</label>
  <label><input type="checkbox" disabled={!connected} checked={connected&&s.twoWay||false} onChange={()=>save({twoWay:!s.twoWay})}/> Отправлять мои лайки и снятие лайков в SoundCloud</label>
  <p>{offline()?'Синхронизация приостановлена в офлайн-режиме.':connected?v.syncStatus||'Аккаунт подключён':!s.autoSync?'Автопроверка выключена.':s.webImportedAt?v.syncStatus||'Проверяем новые лайки в фоне. Для отправки изменений в SoundCloud нужен OAuth.':'Для фоновой проверки один раз нажми «Перенести лайки» в разделе «Лайкнутые».'}</p>
  {connected&&<button disabled={offline()} className="pill" onClick={()=>refreshLikes(true)}>Сверить лайки сейчас</button>}
@@ -277,7 +282,7 @@ function Settings(){
  let [p,set]=useState(v.settings),[status,mark]=useState('')
  function edit(obj){set({...p,...obj});mark('')}
  let manual=['socks5','http'].includes(p.mode)
- return <div className="settings"><h1>Настройки</h1><StoragePanel/><h2>Мой микс</h2><Mode/><p>{s.mode==='smart'?'Чаще играет то, что ты слушал редко или давно.':'Каждая композиция попадёт в микс ровно один раз.'} Изменения применятся при следующем перемешивании.</p>
+ return <div className="settings"><h1>Настройки</h1><ApiSettings/><StoragePanel/><h2>Мой микс</h2><Mode/><p>{s.mode==='smart'?'Чаще играет то, что ты слушал редко или давно.':'Каждая композиция попадёт в микс ровно один раз.'} Изменения применятся при следующем перемешивании.</p>
  <h2>Подключение</h2><p>Профили меняют только настройки CloudFlow. Для прокси нужен запущенный клиент с локальным портом без пароля.</p>
  <div className="flex">
  <button className="pill" onClick={()=>edit({mode:'socks5',host:'127.0.0.1',port:10808})}>BlackTemple</button>
@@ -293,7 +298,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.9.4 · Windows x64</p></div>
+ <p>CloudFlow 0.12.0 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
@@ -387,10 +392,11 @@ function Player(){
 function App(){
  useSyncExternalStore(subscribe,snapshot)
  const search=useRef(null)
+ const exploring=v.page==='Обзор'&&!v.query
  useEffect(()=>{if(v.page==='Очередь'&&!cur())go('Лайкнутые')},[v.page,s.queue.length,s.index])
  useEffect(()=>{
  function key(e){
- if(e.key==='Escape'){if(document.querySelector('.trackMenu:popover-open'))return;update({dialog:'',query:''});return}
+ if(e.key==='Escape'){if(document.querySelector('.trackMenu:popover-open'))return;if(v.dialog)open('');else update({query:'',term:'',seed:null});return}
  if(v.dialog||document.querySelector('.trackMenu:popover-open')||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)&&e.target.type!=='range')return
  if(e.code==='Space'){e.preventDefault();toggle()}
  if(e.ctrlKey){
@@ -402,10 +408,10 @@ function App(){
  }
  window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)
  },[])
- return <><Nav/><main><header><div className="search"><Search size={19}/><input ref={search} value={v.query} onChange={e=>update({query:e.target.value})} placeholder="Поиск по всей музыке"/>{v.query?<Btn i={X} tip="Очистить" fn={()=>update({query:''})}/>:<kbd>Ctrl F</kbd>}</div>
+ return <><Nav/><main><header><div className="search"><Search size={19}/><input ref={search} value={exploring?v.term||'':v.query} onChange={e=>update(exploring?{term:e.target.value,seed:null}:{query:e.target.value})} placeholder={exploring?'Поиск в SoundCloud':'Поиск по всей музыке'}/>{(exploring?v.term:v.query)?<Btn i={X} tip="Очистить" fn={()=>update({query:'',term:'',seed:null})}/>:<kbd>Ctrl F</kbd>}</div>
  <button className={'pill network '+(offline()?'local':'')} aria-pressed={s.offline} title="Только локальные файлы" onClick={()=>switchOffline(!s.offline)}><WifiOff size={16}/>Офлайн</button>
  <button className="pill" onClick={addDialog}><Plus size={18}/>{v.busy?'Загрузка…':'Добавить'}</button></header>
- <article key={v.page+(v.query?'search':'')+(v.playlistId||'')}>{v.page==='Главная'&&!v.query?<Dashboard/>:v.page==='Коллекция'&&!v.query?<Collection/>:v.page==='Настройки'&&!v.query?<Settings/>:<Library/>}</article>
+ <article key={v.page+(v.query?'search':'')+(v.playlistId||'')}>{exploring?<Explore key={v.exploreId} clock={clock}/>:v.page==='Офлайн-копии'&&!v.query?<Availability/>:v.page==='Главная'&&!v.query?<Dashboard/>:v.page==='Коллекция'&&!v.query?<Collection/>:v.page==='Настройки'&&!v.query?<Settings/>:<Library/>}</article>
  {v.widget&&<iframe hidden aria-hidden="true" tabIndex={-1} loading="eager" id="widget" key={v.serial} title="SoundCloud" allow="autoplay" src={v.widget}/>}
  </main><Player/>{v.dialog&&<Dialog key={v.dialog}/>}{v.notice&&<div className="notice">{v.notice}</div>}</>
 }

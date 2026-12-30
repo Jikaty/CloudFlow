@@ -1,14 +1,16 @@
 {
   "name": "cloudflow",
-  "version": "0.9.4",
-  "description": "",
+  "version": "0.12.0",
+  "description": "CloudFlow для Windows",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true,
   "scripts": {
-    "test": "node --test core.test.mjs authorize.test.mjs library.test.mjs liked-page.test.mjs transfer.test.mjs",
+    "test": "node --test core.test.mjs authorize.test.mjs library.test.mjs liked-page.test.mjs transfer.test.mjs catalog.test.mjs",
     "build": "node build.cjs",
     "start": "..\\runtime\\electron.exe app"
   },
   "keywords": [],
-  "author": "",
+  "author": "Jikaty",
   "type": "commonjs",
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",

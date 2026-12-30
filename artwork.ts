@@ -6,10 +6,11 @@ export function artwork(db,ses,isOffline){
  const read=db.prepare('SELECT jpeg FROM sc_art WHERE url=?')
  const put=db.prepare('INSERT OR REPLACE INTO sc_art VALUES (?,?)')
  const prune=db.prepare('DELETE FROM sc_art WHERE rowid IN (SELECT rowid FROM sc_art ORDER BY rowid DESC LIMIT -1 OFFSET 2500)')
+ const thumbnail=/^https:\/\/i\d+\.sndcdn\.com\/(?:artworks|avatars)-[\w.-]+\.(?:jpg|jpeg|png)$/i
  const pending=new Map(),queue=[],failed=new Map()
  let active=0,blocked=0,controller=new AbortController()
  async function bytes(url,limit,signal){
-  const res=await ses.fetch(url,{credentials:'omit',redirect:'error',signal})
+  const res=await ses.fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',signal})
   if(res.status===429)blocked=Date.now()+15*60000
   if(!res.ok||Number(res.headers.get('content-length'))>limit){
    await res.body?.cancel()
@@ -26,8 +27,12 @@ export function artwork(db,ses,isOffline){
  }
  async function load(url,stop){
   const signal=AbortSignal.any([stop,AbortSignal.timeout(10000)])
-  const meta=await bytes('https://soundcloud.com/oembed?format=json&url='+encodeURIComponent(url),256*1024,signal)
-  const src=JSON.parse(meta.toString()).thumbnail_url
+  let src=url
+  const temporary=thumbnail.test(url)
+  if(!temporary){
+   const meta=await bytes('https://soundcloud.com/oembed?format=json&url='+encodeURIComponent(url),256*1024,signal)
+   src=JSON.parse(meta.toString()).thumbnail_url
+  }
   if(typeof src!=='string'||!/^https:\/\/i\d+\.sndcdn\.com\/(?:artworks|avatars)-[\w.-]+\.(?:jpg|jpeg|png)$/i.test(src))throw Error('No thumbnail')
   if(stop.aborted||isOffline())return
   const image=await bytes(src,2*1024*1024,signal)
@@ -35,8 +40,7 @@ export function artwork(db,ses,isOffline){
   const cover=nativeImage.createFromBuffer(image)
   if(cover.isEmpty())throw Error('Invalid thumbnail')
   const jpeg=cover.resize({width:128}).toJPEG(85)
-  put.run(url,jpeg)
-  prune.run()
+  if(!temporary){put.run(url,jpeg);prune.run()}
   failed.delete(url)
   return jpeg
  }
@@ -65,7 +69,7 @@ export function artwork(db,ses,isOffline){
   failed.clear()
  }
  async function get(url,cacheOnly,priority){
-  if(url.length>600||links(url)[0]?.url!==url)return
+  if(url.length>600||!thumbnail.test(url)&&links(url)[0]?.url!==url)return
   const cached=read.get(url)
   if(cached)return cached.jpeg
   if(cacheOnly||isOffline()||Date.now()<blocked||Date.now()<failed.get(url))return

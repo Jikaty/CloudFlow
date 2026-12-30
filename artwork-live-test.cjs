@@ -1,6 +1,6 @@
 const {_electron}=require('playwright-core'),path=require('path'),fs=require('fs'),assert=require('node:assert/strict')
 const profile=fs.mkdtempSync(path.resolve('../qa-art-'))
-const launch=()=>_electron.launch({executablePath:path.resolve('../bundle094/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu']})
+const launch=()=>_electron.launch({executablePath:path.resolve('../bundle0120/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu']})
 ;(async()=>{
  let app=await launch()
  try{

@@ -1,6 +1,6 @@
 const {_electron}=require('playwright-core'),path=require('path'),assert=require('node:assert/strict')
 ;(async()=>{
-let app=await _electron.launch({executablePath:path.resolve('../bundle094/CloudFlow.exe'),args:['--user-data-dir='+path.resolve('../account'+Date.now()),'--mute-audio','--disable-gpu'],timeout:12000})
+let app=await _electron.launch({executablePath:path.resolve('../bundle0120/CloudFlow.exe'),args:['--user-data-dir='+path.resolve('../account'+Date.now()),'--mute-audio','--disable-gpu'],timeout:12000})
 try{
 let page=await app.firstWindow({timeout:8000})
 page.setDefaultTimeout(7500)

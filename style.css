@@ -148,3 +148,25 @@ header{gap:12px}.search{margin-right:auto;min-width:120px}.network{padding-inlin
 .trackMenu button:hover:not(:disabled),.trackMenu button:focus-visible{background:#ffffff0d;outline:none}
 .trackMenu button:hover:not(:disabled) svg,.trackMenu button:focus-visible svg{color:var(--yellow)}
 .trackMenu button:disabled{opacity:.45}
+.scBox,.scNumbers button,.scPicks button{background:#1d1d21;border:1px solid #ffffff0d;border-radius:20px;padding:20px;text-align:left}
+.scBox{margin:22px 0}
+.scBox h2{margin-top:0}
+.scFields,.scSettings form{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+.scFields input,.scSettings input{background:#232326;border-radius:12px;padding:11px 15px;min-width:0;flex:1}
+.scPicks,.scNumbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}
+.scNumbers{grid-template-columns:repeat(4,minmax(0,1fr))}
+.scNumbers button,.scPicks button{align-items:flex-start;flex-direction:column;font-size:13px;color:#c5c5ce}
+.scPicks button{font-size:19px;color:white;min-height:145px;background:linear-gradient(120deg,#32241a,#221b20)}
+.scPicks button:nth-child(2){background:linear-gradient(120deg,#342249,#1e1b25)}
+.scPicks button:nth-child(3){background:linear-gradient(120deg,#183638,#181e26)}
+.scNumbers strong{font-size:26px;color:white}
+.scPicks button svg,.scNumbers button[aria-pressed=true] strong{color:var(--yellow)}
+.scNumbers button[aria-pressed=true]{border-color:#ffda2590;background:#29251b}
+.scLine{display:flex;width:100%;gap:12px;align-items:center;padding:11px 12px;min-height:62px;border-radius:12px;text-align:left}
+.scLine:hover{background:#ffffff09}
+.scLine>.info{flex:1}
+.scLine .info strong{display:block}
+.scLine .track>svg,.scLine>svg{color:#aaaab1;flex-shrink:0}
+.explore .heading h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65vw}
+.scPicks small{color:#b4b4ba;font-size:13px}
+@media(max-height:740px){aside button{padding-block:10px}}

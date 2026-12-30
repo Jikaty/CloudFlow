@@ -1,6 +1,6 @@
 const {_electron}=require('playwright-core'),path=require('path'),assert=require('node:assert/strict')
 ;(async()=>{
-let app=await _electron.launch({executablePath:path.resolve('../bundle094/CloudFlow.exe'),args:['--user-data-dir='+path.resolve('../qaSync'+Date.now()),'--mute-audio','--disable-gpu'],timeout:12000})
+let app=await _electron.launch({executablePath:path.resolve('../bundle0120/CloudFlow.exe'),args:['--user-data-dir='+path.resolve('../qaSync'+Date.now()),'--mute-audio','--disable-gpu'],timeout:12000})
 try{
 const page=await app.firstWindow({timeout:8000})
 page.setDefaultTimeout(7500)
@@ -20,6 +20,7 @@ await app.evaluate(({ipcMain})=>{
    return data.urn
  })
 })
+await page.addInitScript(()=>{const now=Date.now;Date.now=()=>now()+performance.now()*5})
 await page.reload()
 let click=name=>page.getByRole('button',{name,exact:true}).first().click()
 await click('Лайкнутые')
@@ -27,7 +28,7 @@ await page.locator('.row').getByText('First').waitFor()
 console.log('initial import PASS')
 await page.locator('.row').getByText('Second').waitFor({timeout:71000})
 assert.equal(await page.locator('.row').count(),1)
-console.log('60s sync PASS')
+console.log('5 min OAuth sync (accelerated clock) PASS')
 await click('Настройки')
 await page.getByText('Отправлять мои лайки и снятие лайков в SoundCloud').click()
 await click('Лайкнутые')

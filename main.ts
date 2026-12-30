@@ -21,7 +21,7 @@ function save(key,v){db.prepare('INSERT OR REPLACE INTO kv VALUES (?,?)').run(ke
 const home='flow://home/index.html'
 function route(name,fn){ipcMain.handle(name,async(e,...args)=>{
  if(e.senderFrame?.url!==home||e.sender!==win.webContents)throw Error('Нет доступа')
- if(offline&&['likes','sync','site','browserLogin','open','check','changeLike'].includes(name))throw Error('Включён режим офлайн')
+ if(offline&&['catalog','webSearch','likes','sync','site','browserLogin','open','check','changeLike'].includes(name))throw Error('Включён режим офлайн')
  return fn(...args)
 })}
 async function request(url,opts={}){
@@ -39,7 +39,7 @@ async function sync({token,client,secret,profile,head}){
    let u=new URL(p,'https://api.soundcloud.com')
    for(let i=0;i<5;i++){
     if(u.origin!=='https://api.soundcloud.com')throw Error('Неверный адрес API')
-    let r=await ses.fetch(u.href,{headers:{Authorization:'OAuth '+token,Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(20000)})
+    let r=await ses.fetch(u.href,{cache:'no-store',credentials:'omit',headers:{Authorization:'OAuth '+token,Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(20000)})
     if(r.status>=300&&r.status<400&&r.headers.get('location')){u=new URL(r.headers.get('location'),u);continue}
     if(!r.ok)throw Error('SoundCloud API · HTTP '+r.status+' · проверь профиль и доступ')
     return r.json()

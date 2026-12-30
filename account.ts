@@ -1,5 +1,6 @@
 import {session, BrowserWindow, Menu, shell, safeStorage} from 'electron'
 import {links,proxy} from './core.mjs'
+import {catalog} from './catalog.mjs'
 import {authorize} from './authorize.mjs'
 import {readLikesPage,scanLikes} from './liked-page.mjs'
 
@@ -149,8 +150,68 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
  route('site',(page,url)=>{show(page,url).catch(e=>{if(!win.isDestroyed())win.webContents.send('siteError',e.message)})})
  route('forgetSite',async()=>{shutdown();await web.clearStorageData();await web.clearCache()})
  route('browserLogin',()=>shell.openExternal(pages.login))
- const client=process.env.SOUNDCLOUD_CLIENT_ID,secret=process.env.SOUNDCLOUD_CLIENT_SECRET
- const configured=!!(client&&secret)
+ // API keys never leave the main process after setup.
+ const envKeys=!!(process.env.SOUNDCLOUD_CLIENT_ID&&process.env.SOUNDCLOUD_CLIENT_SECRET)
+ function loadKeys(){
+  if(envKeys)return {client:process.env.SOUNDCLOUD_CLIENT_ID,secret:process.env.SOUNDCLOUD_CLIENT_SECRET}
+  const blob=read('apiKeys',null)
+  if(blob)try{return JSON.parse(safeStorage.decryptString(Buffer.from(blob,'base64')))}catch{}
+  return {}
+ }
+ let {client,secret}=loadKeys(),configured=!!(client&&secret)
+ let publicToken,issuing,blockedUntil=0
+ async function issue(id,password){
+  const res=await request('https://secure.soundcloud.com/oauth/token',{method:'POST',credentials:'omit',
+   headers:{Authorization:'Basic '+Buffer.from(id+':'+password).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=client_credentials'})
+  const result=await res.json()
+  if(!result.access_token)throw Error('Не удалось получить доступ к API')
+  return {value:result.access_token,expires:Date.now()+1000*(Number(result.expires_in)||3600)}
+ }
+ route('keys',async data=>{
+  if(envKeys||pending||issuing||restore())throw Error('Отключи OAuth и проверь настройки окружения')
+  if(!data){
+   save('apiKeys',null);client=secret=publicToken=null;configured=false
+   return
+  }
+  if(isOffline()||!safeStorage.isEncryptionAvailable())throw Error('Нужны сеть и хранилище Windows')
+  const id=data.client?.trim(),password=data.secret?.trim()
+  if(!id||!password||id.includes(':')||id.length>512||password.length>512)throw Error('Проверь ключи')
+  pending=true
+  try{
+   const token=await issue(id,password)
+   save('apiKeys',safeStorage.encryptString(JSON.stringify({client:id,secret:password})).toString('base64'))
+   client=id;secret=password;publicToken=token;configured=true;blockedUntil=0
+  }finally{pending=false}
+ })
+ route('catalog',async input=>{
+  if(!configured)throw Error('Подключи API SoundCloud в настройках')
+  if(Date.now()<blockedUntil)throw Error('HTTP 429 · временный лимит SoundCloud')
+  try{
+   if(!publicToken||publicToken.expires<Date.now()+60000){
+    issuing??=issue(client,secret).finally(()=>{issuing=null})
+    publicToken=await issuing
+   }
+   const token=publicToken.value
+   return await catalog(async path=>{
+    let u=new URL(path,'https://api.soundcloud.com')
+    for(let i=0;i<4;i++){
+     if(isOffline()||u.origin!=='https://api.soundcloud.com'||u.username||u.password||!/^\/(resolve|tracks|users|playlists)(\/|$)/.test(u.pathname))throw Error('Запрос остановлен')
+     const r=await session.defaultSession.fetch(u.href,{cache:'no-store',credentials:'omit',headers:{Authorization:'OAuth '+token,Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(15000)})
+     if(r.status>=300&&r.status<400&&r.headers.get('location')){u=new URL(r.headers.get('location'),u);continue}
+     if(!r.ok)throw Error('SoundCloud · HTTP '+r.status)
+     return r.json()
+    }
+    throw Error('Слишком много перенаправлений')
+   },input)
+  }catch(e){
+   if(/429/.test(e.message))blockedUntil=Date.now()+900000
+   if(/401/.test(e.message))publicToken=null
+   throw e
+  }
+ })
+ route('webSearch',q=>{
+  if(typeof q==='string'&&q.trim())return shell.openExternal('https://soundcloud.com/search?q='+encodeURIComponent(q.trim().slice(0,200)))
+ })
  const key='scOAuth'
  function restore(){
    let stored=read(key,null)
@@ -180,7 +241,7 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
    return exchange(data)
  }
  let pending=false
- route('account',()=>({configured,connected:!!restore()}))
+ route('account',()=>({configured,envKeys,connected:!!restore()}))
  let previous='',lastFull=0
  route('changeLike',async ({url,urn,value})=>{
    if(!restore()||pending)throw Error('Подожди завершения синхронизации')
@@ -209,7 +270,7 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
      let fingerprint=''
      const result=await sync({token:c.access_token,head:obj=>{
         fingerprint=JSON.stringify((obj.collection??obj).map(x=>(x.track||x).urn||(x.track||x).permalink_url))
-        return background&&fingerprint===previous&&Date.now()-lastFull<900000
+        return background&&fingerprint===previous&&Date.now()-lastFull<3600000
      }})
      if(result){previous=fingerprint;lastFull=Date.now()}
      return result

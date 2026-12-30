@@ -46,7 +46,7 @@ export async function collect(api,profile,head=null){
     if(head&&seen.size===1&&head(obj))return null
     for(let item of obj.collection??obj){
       let t=item.track||item, row=links(t.permalink_url||'')[0]
-      if(row&&t.sharing!=='private')tracks.set(row.id,{...row,urn:t.urn||(t.id?"soundcloud:tracks:"+t.id:undefined),artist:t.user?.username||row.artist,title:t.title||row.title,duration:t.duration/1000})
+      if(row&&t.sharing!=='private')tracks.set(row.id,{...row,urn:t.urn||(t.id?"soundcloud:tracks:"+t.id:undefined),artist:t.user?.username||row.artist,title:t.title||row.title,...(typeof t.downloadable==="boolean"?{downloadable:t.downloadable}:{}),duration:t.duration/1000})
     }
     next=obj.next_href
   }
