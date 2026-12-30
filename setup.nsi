@@ -1,11 +1,11 @@
 Unicode true
 Name "CloudFlow"
-OutFile "..\outputs\CloudFlow-Setup.exe"
+OutFile "..\outputs\CloudFlow-0.2-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\CloudFlow"
 Icon "app.ico"
 UninstallIcon "app.ico"
-SetCompressor /SOLID lzma
+SetCompressor zlib
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\Russian.nlf"
 Page directory
 Page instfiles
@@ -33,3 +33,4 @@ DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudFlow
 
 
 SectionEnd
+

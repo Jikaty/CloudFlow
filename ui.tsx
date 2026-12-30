@@ -72,15 +72,22 @@ function Settings(){
  function edit(obj){set({...p,...obj});mark('')}
  let manual=['socks5','http'].includes(p.mode)
  return <div className="settings"><h1>Настройки</h1><h2>Мой микс</h2><Mode/><p>{s.mode==='smart'?'Чаще играет то, что ты слушал редко или давно.':'Каждая композиция попадёт в микс ровно один раз.'} Изменения применятся при следующем перемешивании.</p>
- <h2>Подключение</h2><p>Прокси действует только внутри CloudFlow. Для подключения нужен работающий сервер без авторизации.</p>
+ <h2>Подключение</h2><p>Профили меняют только настройки CloudFlow. Для прокси нужен запущенный клиент с локальным портом без пароля.</p>
+ <div className="flex">
+ <button className="pill" onClick={()=>edit({mode:'socks5',host:'127.0.0.1',port:10808})}>BlackTemple</button>
+ <button className="pill" onClick={()=>edit({mode:'socks5',host:'127.0.0.1',port:40000})}>WARP</button>
+ <button className="pill" onClick={()=>edit({mode:'direct'})}>Напрямую / zapret</button>
+ </div>
+ {p.mode==='direct'&&<p>Если zapret уже запущен, он работает на уровне Windows. CloudFlow его не запускает. Для проверки учитывай активные VPN.</p>}
+ {p.mode==='socks5'&&+p.port===40000&&<p>В Cloudflare WARP включи Local proxy и задай тот же порт. Порт 40000 выбран для этого профиля.</p>}
  <select value={p.mode} onChange={e=>edit({mode:e.target.value})}><option value="system">Системные настройки</option><option value="direct">Напрямую</option><option value="http">HTTP</option><option value="socks5">SOCKS5</option></select>
  {manual&&<div className="flex"><input placeholder="Адрес" value={p.host} onChange={e=>edit({host:e.target.value})}/><input aria-label="Порт" type="number" value={p.port} onChange={e=>edit({port:e.target.value})}/></div>}
  <div className="flex"><button disabled={v.busy} className="yellow" onClick={()=>task(async()=>{
- await api.proxy(p);update({settings:p});mark('Сохранено. Проверяю доступ к виджету…')
- try{let ms=await api.check();mark('Виджет SoundCloud доступен · '+ms+' мс')}catch{mark('Настройки сохранены. Виджет недоступен. Проверь сеть и адрес прокси.')}
- })}><Globe size={18}/>Сохранить и проверить</button></div><p>{status}</p>
+ await api.proxy(p);update({settings:p});mark('Сохранено. Проверяю доступ…')
+ try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
+ })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.1 · Windows x64</p></div>
+ <p>CloudFlow 0.2 · Windows x64</p></div>
 }
 function Dialog(){
  let [tab,set]=useState(0),[fields,edit]=useState({}),close=()=>open('')

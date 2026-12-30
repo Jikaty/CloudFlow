@@ -4,6 +4,9 @@ import path from 'node:path'
 import fs from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {randomUUID} from 'node:crypto'
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
+import {networkInterfaces} from 'node:os'
 import {proxy,collect,links} from './core.mjs'
 let win,db,ses,files=new Map()
 app.setName('CloudFlow')
@@ -115,7 +118,30 @@ else app.whenReady().then(async()=>{
  route('import',importFiles)
  route('sync',sync)
  route('proxy',async p=>{await ses.setProxy(proxy(p));await ses.closeAllConnections();save('proxy',p);settings=p})
- route('check',async()=>{let t=Date.now();await request('https://w.soundcloud.com/player/api.js');return Date.now()-t})
+ route('check',async()=>{
+  const checks=await Promise.all([
+    ['Сайт','https://soundcloud.com/'],
+    ['Виджет','https://w.soundcloud.com/player/api.js'],
+    ['API','https://api.soundcloud.com/me']
+  ].map(async ([name,url])=>{
+    const start=Date.now()
+    try{
+      const res=await ses.fetch(url,{credentials:'omit',cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(9500)})
+      const code=res.status
+      const text=code===429?'лимит запросов':code===401?'нужна авторизация':code===403?'отказ в доступе':code>=300&&code<400?'перенаправление':res.ok?'доступен':'ошибка'
+      await res.body?.cancel()
+      return name+' · HTTP '+code+' · '+text+' · '+(Date.now()-start)+' мс'
+    }catch{ return name+' · ошибка соединения' }
+  }))
+  const route=await ses.resolveProxy('https://w.soundcloud.com/player/api.js')
+  let running='не удалось проверить'
+  try{
+    const {stdout}=await promisify(execFile)(path.join(process.env.SystemRoot,'System32','tasklist.exe'),['/FI','IMAGENAME eq winws*','/FO','CSV','/NH'],{windowsHide:true,timeout:3500})
+    running=/"winws2?\.exe"/i.test(stdout)?'процесс winws активен':'процесс winws не найден'
+  }catch{}
+  const warning=Object.keys(networkInterfaces()).some(n=>/blacktemple/i.test(n))?'Обнаружен адаптер BlackTemple. Даже прямые запросы могут идти через VPN.':'Прямой режим учитывает маршруты Windows.'
+  return ['Маршрут виджета · '+route,...checks,'zapret · '+running,warning].join('\n')
+ })
  route('open',url=>{if(links(url)[0]?.url===url)return shell.openExternal(url)})
  win.webContents.on('before-input-event',(e,k)=>{if(k.type==='keyDown'&&k.key.startsWith('Media'))win.webContents.send('key',k.key)})
  await win.loadURL(home)
