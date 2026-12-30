@@ -62,6 +62,8 @@ assert.equal(restoredOrder.index,ids.indexOf(mixCurrent))
 assert.equal(restoredOrder.history[mixCurrent].count,mixHistory)
 assert.deepEqual(restoredOrder.sourceOrder,[])
 await playing()
+// Clicking the current row toggles pause. Ensure the selection below is a different track.
+if(mixCurrent===ids[2]){await click('Назад');await waitTrack(1,ids[1])}
 // Selecting a track starts it in list order
 await page.locator('.row .track').nth(2).click()
 await waitTrack(2,ids[2])

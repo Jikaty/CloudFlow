@@ -145,6 +145,37 @@ else app.whenReady().then(async()=>{
   }catch(e){db.exec('ROLLBACK');throw e}
  })
  route('import',importFiles)
+ route('recoverDownloads',async()=>{
+   const folder=read('downloadDir','')||path.join(app.getPath('music'),'CloudFlow')
+   const state=read('state',{tracks:[],likes:[]})
+   const liked=new Set(state.likes),used=new Set([...files.values()].map(f=>f.toLowerCase()))
+   const candidates=new Map(),matches=[]
+   const key=name=>name.normalize('NFC').toLowerCase()
+   for(const t of state.tracks){
+     const name=key(t.artist+' - '+t.title)
+     candidates.set(name,candidates.has(name)?null:t)
+   }
+   const entries=await fs.promises.readdir(folder,{withFileTypes:true}).catch(e=>{if(e.code==='ENOENT')return [];throw e})
+   const unique=new Map()
+   for(const entry of entries){
+     if(!entry.isFile()||!/[.]m4a$/i.test(entry.name))continue
+     const name=key(path.parse(entry.name).name)
+     unique.set(name,unique.has(name)?null:entry.name)
+   }
+   for(const [name,filename] of unique){
+     const t=candidates.get(name)
+     if(!filename||!t?.url||t.localId||!liked.has(t.id))continue
+     const file=path.join(folder,filename)
+     if(used.has(file.toLowerCase()))continue
+     try{
+       const [row]=await parseFiles([file],true)
+       if(!row)continue
+       watcher.allow(file)
+       matches.push({url:t.url,row})
+     }catch{}
+   }
+   return matches
+ })
  route('sync',sync)
  const finished=async(url,file)=>{
     const [row]=await parseFiles([file],true)

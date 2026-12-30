@@ -21,6 +21,8 @@ test('progress and file lines are parsed from yt-dlp output',()=>{
 
 test('yt-dlp arguments include progress protocol, paths, auth and URL terminator',()=>{
  const base=buildArgs({url:'https://soundcloud.com/a/b',folder:'C:\\Music\\CloudFlow',temp:'C:\\Temp\\job'})
+ assert.equal(base[base.indexOf('--encoding')+1],'utf-8')
+ assert(base.includes('--no-overwrites'))
  assert(base.includes('--no-playlist'));assert(base.includes('--newline'))
  const tpl=base[base.indexOf('--progress-template')+1]
  assert(tpl.startsWith('download:CFP '))

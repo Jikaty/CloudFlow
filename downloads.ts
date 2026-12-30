@@ -113,8 +113,10 @@ export function downloads({route,win,ses,web,isOffline,finished,read,save,oauth}
    const tmp=await fsp.mkdtemp(path.join(os.tmpdir(),'cloudflow-dl-'))
    job.tmp=tmp
    const args=buildArgs({url,folder,temp:tmp,cookiesFile:auth.cookiesFile,oauth:auth.oauth,ffmpeg:findFfmpeg()})
+   const resultPath=path.join(tmp,'result.txt')
+   args.unshift('--print-to-file','after_move:%(filepath)s',resultPath)
    const cmd=launch(ytdlp,args)
-   const child=spawn(cmd.file,cmd.args,{windowsHide:true,env:cmd.env,stdio:['ignore','pipe','pipe']})
+   const child=spawn(cmd.file,cmd.args,{windowsHide:true,env:{...cmd.env,PYTHONIOENCODING:'utf-8'},stdio:['ignore','pipe','pipe']})
    job.child=child
    setJob(job,{state:'downloading',percent:0})
    let file='',stderr='',stdoutBuf=''
@@ -124,13 +126,13 @@ export function downloads({route,win,ses,web,isOffline,finished,read,save,oauth}
     if(event.type==='progress')setJob(job,{state:'downloading',percent:event.percent,downloaded:event.downloaded,total:event.total,speed:event.speed,eta:event.eta})
     if(event.type==='file')file=event.file
    }
-   child.stdout.on('data',(chunk:Buffer)=>{
-    stdoutBuf+=chunk.toString()
+   child.stdout.setEncoding('utf8').on('data',(chunk:string)=>{
+    stdoutBuf+=chunk
     const parts=stdoutBuf.split(/\r?\n/);stdoutBuf=parts.pop()||''
     for(const line of parts)handle(line)
    })
-   child.stderr.on('data',(chunk:Buffer)=>{
-    stderr+=chunk.toString()
+   child.stderr.setEncoding('utf8').on('data',(chunk:string)=>{
+    stderr+=chunk
     if(stderr.length>16000)stderr=stderr.slice(-12000)
    })
    child.on('error',e=>{void fail(job,'Не удалось запустить yt-dlp: '+message(e))})
@@ -144,6 +146,11 @@ export function downloads({route,win,ses,web,isOffline,finished,read,save,oauth}
      return
     }
     if(code!==0){await fail(job,parseFailure(stderr,code??1,false));return}
+    // The UTF-8 output file avoids Windows console code-page conversions.
+    try{
+     const saved=(await fsp.readFile(resultPath,'utf8')).trim()
+     if(saved&&fs.existsSync(saved))file=saved
+    }catch{}
     if(!file||!fs.existsSync(file)){await fail(job,'yt-dlp не сообщил путь к сохранённому файлу');return}
     if(jobs.get(url)!==job)return
     setJob(job,{state:'saving',percent:100,file})

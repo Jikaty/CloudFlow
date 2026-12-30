@@ -132,12 +132,29 @@ function pendingLike(url){
 export function likedDownloads(){
  return [...new Set(s.likes.filter(pendingLike))]
 }
-export function downloadLikes(){
+export function recoverDownloads(andStart=false){
+ return task(async()=>{
+  if(view.batch)return
+  const matches=await api.recoverDownloads()
+  const byUrl=new Map(matches.map(({url,row})=>[url,row]))
+  let count=0
+  const tracks=s.tracks.map(t=>{
+   const row=byUrl.get(t.url)
+   if(!row||t.localId||!s.likes.includes(t.id))return t
+   count++
+   return {...t,localId:row.id,manualFile:true,missing:false,cover:row.cover}
+  })
+  if(count)save({tracks})
+  if(count||!andStart)note('Привязано файлов из папки загрузок: '+count)
+  if(andStart)downloadLikes()
+ })
+}
+function downloadLikes(){
  if(view.batch||offline())return
  const urls=likedDownloads()
  if(!urls.length)return
  const batch={urls,index:0,current:'',saved:0,errors:0,stopping:false}
- update({batch})
+ update({batch,batchSummary:''})
  advanceLikedDownloads(batch)
 }
 export function stopLikedDownloads(){
@@ -158,7 +175,7 @@ function advanceLikedDownloads(batch){
   })
   return
  }
- update({batch:null})
+ update({batch:null,batchSummary:batch.errors?'Скачано: '+batch.saved+' · Ошибок: '+batch.errors+' · '+batch.lastError:''})
  const prefix=batch.stopping||offline()?'Остановлено · ':''
  note(prefix+'Скачано: '+batch.saved+(batch.errors?' · Ошибок: '+batch.errors:'')+(batch.reason?' · '+batch.reason:''))
 }
@@ -167,6 +184,7 @@ function finishLikedDownload(batch,job){
  else if(job.state==='cancelled')batch.stopping=true
  else{
   batch.errors++
+  batch.lastError=job.message||'Не удалось привязать файл'
   if(job.fatal||/ограничил запросы|Нет связи|скачать yt-dlp|запустить yt-dlp|ENOSPC|EACCES|EPERM|429/i.test(job.message)){
    batch.reason=job.message
    batch.stopping=true

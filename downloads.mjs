@@ -38,7 +38,7 @@ export function parseOutputLine(line){
 
 export function buildArgs({url,folder,temp,cookiesFile,oauth,ffmpeg}){
  const args=[
-  '--no-playlist','--newline','--no-colors',
+  '--encoding','utf-8','--no-overwrites','--no-playlist','--newline','--no-colors',
   '--progress','--progress-template',PROGRESS_TEMPLATE,
   '--print','after_move:CF_FILE %(filepath)s',
   '-f','bestaudio/best',

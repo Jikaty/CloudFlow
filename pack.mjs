@@ -12,8 +12,8 @@ fs.writeFileSync('../app.ico',data)
 const icons=R.Data.IconFile.from(data)
 for(let group of R.Resource.IconGroupEntry.fromEntries(res.entries))R.Resource.IconGroupEntry.replaceIconsForResource(res.entries,group.id,group.lang,icons.icons.map(i=>i.data))
 for(let vi of R.Resource.VersionInfo.fromEntries(res.entries)){
- vi.setFileVersion(0,13,4,0,1033)
- vi.setProductVersion(0,13,4,0,1033)
+ vi.setFileVersion(0,13,5,0,1033)
+ vi.setProductVersion(0,13,5,0,1033)
  vi.setStringValues({lang:1033,codepage:1200},{FileDescription:'CloudFlow',ProductName:'CloudFlow',CompanyName:'CloudFlow',OriginalFilename:'CloudFlow.exe',InternalName:'CloudFlow'})
  vi.outputToResourceEntries(res.entries)
 }
