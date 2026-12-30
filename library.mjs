@@ -3,14 +3,14 @@ export function key(t){
  const norm=x=>String(x||'').normalize('NFKC').toLowerCase().replace(/[\s._–—-]+/g,' ').trim()
  return JSON.stringify([norm(t.artist),norm(t.title)])
 }
-export function mergeLibrary(state,incoming=[],missing=null){
+export function mergeLibrary(state,incoming=[],missing=null,binding=null){
  const map=new Map(state.tracks.map(t=>[t.id,{...t}]))
  const attached=new Map(state.tracks.filter(t=>t.localId).map(t=>[t.localId,t.id]))
  for(const row of incoming){
    const id=attached.get(row.id)
    if(id){
      const t=map.get(id)
-     if(key(t)===key(row)&&(!t.duration||!row.duration||Math.abs(row.duration-t.duration)<=3)){
+     if(t.manualFile||key(t)===key(row)&&(!t.duration||!row.duration||Math.abs(row.duration-t.duration)<=3)){
        t.cover=row.cover;t.missing=false;continue
      }
      delete t.localId;delete t.cover
@@ -32,8 +32,16 @@ export function mergeLibrary(state,incoming=[],missing=null){
    const c=cloud[0],f=active[0]
    if(c.localId&&!c.missing||!f.artist||f.artist==='На компьютере'||!f.title)continue
    if(c.duration&&f.duration&&Math.abs(c.duration-f.duration)>3)continue
-   c.localId=f.id;c.cover=f.cover;c.missing=false
+   delete c.manualFile;c.localId=f.id;c.cover=f.cover;c.missing=false
    map.delete(f.id);alias.set(f.id,c.id)
+ }
+ if(binding){
+   const {url,row}=binding
+   const target=map.get(url)
+   if(!target?.url||target.localId&&!target.missing&&target.localId!==row.id)throw Error('У трека уже есть файл или он удалён')
+   if([...map.values()].some(t=>t.id!==url&&t.localId===row.id))throw Error('Файл уже связан с другим треком')
+   target.localId=row.id;target.cover=row.cover;target.manualFile=true;target.missing=false
+   map.delete(row.id);alias.set(row.id,url)
  }
  const remap=id=>alias.get(id)||id
  const unique=ids=>[...new Set(ids.map(remap))]

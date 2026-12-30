@@ -1,7 +1,7 @@
 const {_electron}=require('playwright-core'),path=require('path'),fs=require('fs'),assert=require('node:assert/strict')
 ;(async()=>{
 let root=fs.mkdtempSync(path.resolve('../monitor-')),profile=path.resolve('../qaOffline'+Date.now())
-const launch=()=>_electron.launch({executablePath:path.resolve('../bundle071/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu'],timeout:12000})
+const launch=()=>_electron.launch({executablePath:path.resolve('../bundle080/CloudFlow.exe'),args:['--user-data-dir='+profile,'--mute-audio','--disable-gpu'],timeout:12000})
 let app=await launch()
 try{
 let page=await app.firstWindow({timeout:8000})

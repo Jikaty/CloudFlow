@@ -3,6 +3,8 @@ import {links,proxy} from './core.mjs'
 import {authorize} from './authorize.mjs'
 import {readLikesPage,scanLikes} from './liked-page.mjs'
 
+import path from 'node:path'
+import {app} from 'electron'
 const pages={login:'https://soundcloud.com/signin',likes:'https://soundcloud.com/you/likes',home:'https://soundcloud.com/'}
 function allowed(url:string){
  try{
@@ -10,7 +12,7 @@ function allowed(url:string){
    return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&(/(^|\.)soundcloud\.com$/.test(u.hostname)||['accounts.google.com','appleid.apple.com','www.facebook.com','www.google.com','appleid.apple.com.cn','account.apple.com'].includes(u.hostname))
  }catch{return false}
 }
-export async function account({win,settings,route,read,save,request,sync,isOffline}){
+export async function account({win,settings,route,read,save,request,sync,isOffline,exts,finished}){
  const web=session.fromPartition('persist:cloudflow-site')
  const windows=new Set<BrowserWindow>()
  let site:BrowserWindow|null=null
@@ -18,8 +20,35 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
  await apply(settings)
  web.setPermissionRequestHandler((wc,p,cb)=>cb(false))
  web.setPermissionCheckHandler(()=>false)
- web.on('will-download',e=>e.preventDefault())
- function shutdown(){stopTransfer();for(const w of [...windows])if(!w.isDestroyed())w.destroy()}
+ let selected='',activeDownload=null
+ const notice=text=>{if(!win.isDestroyed())win.webContents.send('siteError',text)}
+ web.on('will-download',(event,item,sender)=>{
+   const refuse=()=>event.preventDefault()
+   if(!site||site.isDestroyed()||!site.isVisible()||sender!==site.webContents||!selected||isOffline()||activeDownload)return refuse()
+   const target=selected
+   if(links(sender.getURL())[0]?.url!==target)return refuse()
+   const name=item.getFilename(),ext=path.extname(name).slice(1).toLowerCase()
+   const trusted=item.getURLChain().length>0&&item.getURLChain().every(raw=>{
+     try{const u=new URL(raw);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&/(^|\.)(soundcloud\.com|sndcdn\.com)$/.test(u.hostname)}catch{return false}
+   })
+   if(!trusted||!exts.includes(ext)||path.basename(name)!==name||name.includes(':')){
+     notice('Этот формат или источник не поддерживается. Можно выбрать готовый аудиофайл.')
+     return refuse()
+   }
+   activeDownload=item
+   item.setSaveDialogOptions({title:'Сохранить аудиофайл',defaultPath:path.join(app.getPath('music'),name),filters:[{name:'Аудио',extensions:[ext]}]})
+   item.once('done',async(_,state)=>{
+     activeDownload=null
+     if(state!=='completed'){notice(state==='cancelled'?'Сохранение отменено':'Загрузка прервана');return}
+     try{
+       const file=item.getSavePath()
+       if(path.extname(file).toLowerCase()!=='.'+ext)throw Error()
+       await finished(target,file)
+       if(site&&!site.isDestroyed()&&selected===target){selected='';site.close()}
+     }catch{notice('Файл сохранён, но CloudFlow не смог распознать аудио')}
+   })
+ })
+ function shutdown(){activeDownload?.cancel();stopTransfer();for(const w of [...windows])if(!w.isDestroyed())w.destroy()}
  win.on('closed',shutdown)
  function secure(w){
    windows.add(w);w.once('closed',()=>windows.delete(w))
@@ -98,8 +127,9 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
  }
  route('importSite',(background=false)=>{if(!isOffline())void transfer(background===true)})
  route('stopSite',stopTransfer)
- async function show(page){
-   if(!Object.hasOwn(pages,page))throw Error('Неизвестный раздел')
+ async function show(page,url=''){
+   const track=page==='download'&&url&&links(url)[0]?.url===url?url:''
+   if(!track&&!Object.hasOwn(pages,page))throw Error('Неизвестный раздел')
    if(!site||site.isDestroyed()){
      const w=site=new BrowserWindow({parent:win,width:1120,height:800,minWidth:640,minHeight:520,title:'soundcloud.com  ·  CloudFlow',webPreferences:{session:web,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,autoplayPolicy:'user-gesture-required'}})
      secure(w)
@@ -113,10 +143,10 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
        {label:'В CloudFlow',click:()=>win.focus()}
      ]))
    }
-   site.show();site.focus()
-   try{await site.loadURL(pages[page])}catch(e){if(e.code!=='ERR_ABORTED')throw Error('Страница SoundCloud недоступна. Проверь подключение.')}
+   selected=track;site.show();site.focus()
+   try{await site.loadURL(track||pages[page])}catch(e){if(e.code!=='ERR_ABORTED')throw Error('Страница SoundCloud недоступна. Проверь подключение.')}
  }
- route('site',page=>{show(page).catch(e=>{if(!win.isDestroyed())win.webContents.send('siteError',e.message)})})
+ route('site',(page,url)=>{show(page,url).catch(e=>{if(!win.isDestroyed())win.webContents.send('siteError',e.message)})})
  route('forgetSite',async()=>{shutdown();await web.clearStorageData();await web.clearCache()})
  route('browserLogin',()=>shell.openExternal(pages.login))
  const client=process.env.SOUNDCLOUD_CLIENT_ID,secret=process.env.SOUNDCLOUD_CLIENT_SECRET
@@ -194,3 +224,4 @@ export async function account({win,settings,route,read,save,request,sync,isOffli
  })
  return {apply,shutdown}
 }
+

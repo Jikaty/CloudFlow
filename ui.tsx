@@ -9,7 +9,7 @@ import {Home,LibraryBig,Heart,History,ListMusic,Settings2,Search,Plus,Play,Pause
 import '@fontsource-variable/manrope'
 import './style.css'
 import {Wave} from './Wave'
-import {s,view as v,api,subscribe,snapshot,init,cur,map,update,save,go,add,paste,task,note,importKind,like,remove,start,play,move,volume,seek,toggle,reshuffle,reorder} from './player'
+import {s,view as v,api,subscribe,snapshot,init,cur,map,update,save,go,add,paste,task,note,detachAudio,chooseAudio,importKind,like,remove,start,play,move,volume,seek,toggle,reshuffle,reorder} from './player'
 const names=['Главная','Моя музыка','Мне нравится','История','Очередь','SoundCloud','На компьютере','Настройки','Коллекция']
 const icons=[Home,Music2,Heart,History,ListMusic,Cloud,Folder,Settings2,LibraryBig]
 const open=dialog=>update({dialog})
@@ -90,9 +90,9 @@ function Rows({rows,queue=false,playlist=null,picking=false}){
  {playlist&&rows.length>1&&<><Btn i={ChevronUp} disabled={i===0} tip="Выше в плейлисте" fn={()=>shiftSong(playlist,i,-1)}/><Btn i={ChevronDown} disabled={i===rows.length-1} tip="Ниже в плейлисте" fn={()=>shiftSong(playlist,i,1)}/></>}
  {v.page==='История'&&!v.query&&<small title="Последнее прослушивание">{new Date(s.history[id].last).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small>}
  {queue&&i>0&&<><Btn i={ChevronUp} disabled={i===1} tip="Поднять" fn={()=>reorder(idx,idx-1)}/><Btn i={ChevronDown} disabled={i===rows.length-1} tip="Опустить" fn={()=>reorder(idx,idx+1)}/><Btn i={X} tip="Убрать из очереди" fn={()=>save({queue:s.queue.filter(x=>x!==id)})}/></>}
- <span className={disk(t)?'available':'unavailable'} title={disk(t)?'Доступен офлайн':t.url?'Только онлайн':'Файл не найден'}>{disk(t)?<HardDrive size={17}/>:t.url?<Cloud size={17}/>:<FileX size={17}/>}</span>
+ {disk(t)&&t.url?<button className="icon available" title="Доступен офлайн" aria-label="Локальная копия" onClick={()=>update({dialog:'Локальная копия',download:t.url})}><HardDrive size={17}/></button>:<span className={disk(t)?'available':'unavailable'} title={disk(t)?'Доступен офлайн':t.url?'Только онлайн':'Файл не найден'}>{disk(t)?<HardDrive size={17}/>:t.url?<Cloud size={17}/>:<FileX size={17}/>}</span>}
  {!queue&&!current&&cur()&&<Btn i={ListPlus} tip="Играть следующим" fn={()=>nextTrack(t)}/>}
- {t.url&&!offline()&&<Btn i={disk(t)?ExternalLink:Download} tip={disk(t)?'Открыть в SoundCloud':'Проверить скачивание на SoundCloud'} fn={()=>disk(t)?api.open(t.url):update({dialog:'Скачать с SoundCloud',download:t.url})}/>}
+ {t.url&&(!disk(t)||!offline())&&<Btn i={disk(t)?ExternalLink:Download} tip={disk(t)?'Открыть в SoundCloud':'Сохранить офлайн'} fn={()=>disk(t)?api.open(t.url):update({dialog:'Сохранить офлайн',download:t.url})}/>}
  <Btn i={Heart} tip={yes?'Снять отметку':'Нравится'} fn={()=>like(id)} active={yes} fill={yes} size={18}/>
  <time>{t.duration?clock(t.duration):'—'}</time>
  {playlist?<Btn i={X} tip="Убрать из плейлиста" fn={()=>toggleMember(playlist,id)}/>:<Btn i={Plus} tip="Добавить в плейлист" fn={()=>update({dialog:'Добавить в плейлист',addId:id})}/>}
@@ -209,7 +209,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 0.7.1 · Windows x64</p></div>
+ <p>CloudFlow 0.8.0 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
@@ -263,10 +263,17 @@ function Dialog(){
    </button>)}
  </>:v.dialog==='Удалить плейлист?'?<><p>Удалить «{list.name}»? Все треки останутся в «Моей музыке».</p>
    <button className="yellow" onClick={()=>{save({playlists:s.playlists.filter(p=>p.id!==list.id)});go('Коллекция')}}>Удалить</button>
- </>:v.dialog==='Скачать с SoundCloud'?<>
- <p>Открой трек в браузере и выбери Download file, если автор разрешил скачивание. Сохрани файл в папку, за которой следит CloudFlow.</p>
- <div className="flex"><button className="yellow" onClick={()=>{api.open(v.download);close()}}><ExternalLink size={16}/>Открыть трек</button>
- <button className="pill" onClick={()=>task(async()=>{await folder('add');close()})}><FolderPlus size={16}/>Выбрать папку</button></div>
+ </>:v.dialog==='Локальная копия'?<>
+ <strong>{map.get(v.download)?.artist} — {map.get(v.download)?.title}</strong>
+ <p>Если выбран не тот файл, отвяжи его и выбери другой. Файл останется на диске. Лайк и плейлисты сохранятся. Воспроизведение этой песни остановится.</p>
+ <button className="pill" onClick={()=>detachAudio(v.download)}>Отвязать файл</button>
+ </>:v.dialog==='Сохранить офлайн'?<>
+ <strong>{map.get(v.download)?.artist} — {map.get(v.download)?.title}</strong>
+ <p>{offline()?'Без интернета можно привязать файл с компьютера.':'На странице трека выбери «More → Download file» и укажи место сохранения. CloudFlow привяжет файл к этой песне. Если пункта нет, автор не разрешил загрузку.'}</p>
+ {!offline()&&<button className="yellow" onClick={()=>task(async()=>{await api.site('download',v.download);close()})}><Download size={17}/>Открыть в SoundCloud</button>}
+ {!offline()&&<button className="source" onClick={()=>task(()=>api.open(v.download))}><ExternalLink size={18}/>Открыть в браузере</button>}
+ <button className="source" disabled={v.busy} onClick={()=>chooseAudio(v.download)}><FileAudio size={19}/>Выбрать файл с компьютера</button>
+ <p>Выбери именно эту запись. Для ручной привязки совпадение тегов не требуется.</p>
  </>:v.dialog==='Добавить музыку'?[[Cloud,'SoundCloud','Войти, открыть лайки или добавить ссылки',()=>open('SoundCloud')],[FileAudio,'Аудиофайлы','MP3, FLAC, WAV, M4A, OGG и другие',()=>importKind('files')],[FolderPlus,'Папка с музыкой','Разовый импорт с подпапками',()=>importKind('folder')],[Folder,'Следить за папкой','Автоматически добавлять новые файлы',()=>task(async()=>{await folder('add');go('На компьютере')})]].map(([I,a,b,fn])=><button key={a} className="source" disabled={v.busy} onClick={fn}><I size={26}/><div className="info"><strong>{a}</strong><span>{b}</span></div><ChevronRight size={18}/></button>)
  :v.dialog==='Настроить микс'?<><Mode/><p>{s.mode==='smart'?'Приоритет у редко прослушиваемых треков.':'У каждого трека одинаковый шанс оказаться первым.'} Один цикл без повторов. Текущая очередь сохранится до запуска нового микса.</p><button className="yellow" onClick={()=>{close();start()}}><Play size={17} fill="currentColor"/>Запустить микс</button></>
  :v.dialog==='SoundCloud'?<><div className="modes">{['Аккаунт','Ссылки','Профиль API'].map((a,i)=><button key={i} className={i===tab?'chosen':''} onClick={()=>set(i)}>{a}</button>)}</div>

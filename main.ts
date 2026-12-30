@@ -48,19 +48,21 @@ async function sync({token,client,secret,profile,head}){
 const exts=['mp3','wav','ogg','m4a','aac','flac','opus','webm']
 async function importFiles(kind){
  let folder=kind==='folder',list=kind==='list'
- let r=await dialog.showOpenDialog(win,{properties:folder?['openDirectory']:['openFile','multiSelections'],filters:folder?[]:[{name:list?'Списки':'Аудио',extensions:list?['txt','csv','json','html','m3u','m3u8']:exts}]})
+ let r=await dialog.showOpenDialog(win,{properties:folder?['openDirectory']:kind==='single'?['openFile']:['openFile','multiSelections'],filters:folder?[]:[{name:list?'Списки':'Аудио',extensions:list?['txt','csv','json','html','m3u','m3u8']:exts}]})
  if(r.canceled)return null
  if(list)return links(r.filePaths.map(f=>fs.readFileSync(f,'utf8')).join('\n'))
  let paths=folder?(await fs.promises.readdir(r.filePaths[0],{recursive:true,withFileTypes:true})).filter(d=>d.isFile()).map(d=>path.join(d.parentPath,d.name)):r.filePaths
  for(const f of paths)watcher.allow(f)
- return parseFiles(paths)
+ return parseFiles(paths,kind==='single')
 }
-async function parseFiles(paths){
+async function parseFiles(paths,strict=false){
  let rows=[],{parseFile}=await import('./metadata.mjs'),index=new Map([...files].map(([id,f])=>[f.toLowerCase(),id]))
  for(let f of paths){
   if(!exts.includes(path.extname(f).slice(1).toLowerCase()))continue
   let id=index.get(f.toLowerCase())||randomUUID(),meta
   try{meta=await parseFile(f)}catch{}
+  if(strict&&!meta?.format?.container)throw Error('Не удалось распознать аудиофайл')
+  if(strict)id=[...files].find(([,name])=>name.toLowerCase()===f.toLowerCase())?.[0]||id
   const picture=meta?.common.picture?.[0]?.data
   if(picture&&picture.length<12000000){
    try{
@@ -131,7 +133,12 @@ else app.whenReady().then(async()=>{
  })
  route('import',importFiles)
  route('sync',sync)
- const {apply:applySite,shutdown}=await account({win,settings,route,read,save,request,sync,isOffline:()=>offline})
+ const {apply:applySite,shutdown}=await account({win,settings,route,read,save,request,sync,exts,finished:async(url,file)=>{
+    const [row]=await parseFiles([file],true)
+    if(!row)throw Error()
+    watcher.allow(file)
+    if(!win.isDestroyed())win.webContents.send('savedAudio',{url,row})
+ },isOffline:()=>offline})
  route('offline',async value=>{
    offline=!!value
    if(offline){shutdown();await ses.closeAllConnections()}
@@ -167,5 +174,6 @@ else app.whenReady().then(async()=>{
  await win.loadURL(home)
 })
 app.on('window-all-closed',()=>app.quit())
+
 
 

@@ -28,3 +28,14 @@ test('poll 60s, back off on 429 and skip unchanged pages',async()=>{
  const res=await collect(async()=>{calls++;return {collection:[],next_href:'/page2'}},null,()=>true)
  assert.equal(res,null);assert.equal(calls,1)
 })
+test('manual attachment deduplicates a local import and preserves lists on rescan',()=>{
+ const row={...file,title:'Different title'}
+ const s={...base,tracks:[cloud,row],playlists:[{name:'Test',ids:['url','file']}]}
+ const merged=mergeLibrary(s,[],null,{url:'url',row})
+ assert.deepEqual(merged.playlists[0].ids,['url'])
+ assert.deepEqual(merged.queue,['url'])
+ assert.deepEqual(merged.likes,['url'])
+ assert.equal(merged.history.url.count,1)
+ assert.equal(disk(mergeLibrary(merged,[row]).tracks[0]),'file')
+ assert.throws(()=>mergeLibrary({...merged,tracks:[...merged.tracks,{...cloud,id:'other',url:'other'}]},[],null,{url:'other',row}))
+})

@@ -64,6 +64,7 @@ export async function init(){
  setInterval(()=>{if(view.roots.length||s.tracks.some(t=>disk(t)||t.missing))scan()},12000)
  window.addEventListener('offline',()=>{if(view.widget){let resume=view.playing;stop();if(resume)move(1)}update()})
  window.addEventListener('online',()=>{update();refreshLikes()})
+ api.savedAudio?.(linkAudio)
  api.track(row=>add([row]))
  api.siteError(note)
  api.key(k=>{if(k==='MediaPlayPause')toggle();if(k==='MediaTrackNext')move(1);if(k==='MediaTrackPrevious')move(-1)})
@@ -82,6 +83,26 @@ export function add(rows){
  const old=map.size
  save(mergeLibrary(s,rows));go('Моя музыка');note('Добавлено треков: '+(map.size-old)+' · Всего: '+map.size)
 }
+export function detachAudio(id){
+ const track=map.get(id)
+ if(!track?.url||!track.localId)return
+ if(cur()?.id===id)stop()
+ const {localId,manualFile,missing,cover,...online}=track
+ save({tracks:s.tracks.map(t=>t.id===id?online:t)})
+ update({dialog:''})
+ note('Связь убрана. Файл остался на диске.')
+}
+function linkAudio({url,row}){
+ try{
+   save(mergeLibrary(s,[],null,{url,row}))
+   if(view.download===url&&view.dialog==='Сохранить офлайн')update({dialog:''})
+   note('Доступно офлайн · '+map.get(url).title)
+ }catch(e){note(e.message)}
+}
+export const chooseAudio=url=>task(async()=>{
+ const rows=await api.import('single')
+ if(rows?.length)linkAudio({url,row:rows[0]})
+})
 export const importKind=k=>task(async()=>add(await api.import(k)))
 export const paste=str=>add(links(str))
 let scanning=false,syncing=false,blocked=0
