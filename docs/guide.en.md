@@ -4,7 +4,7 @@
 
 [Get started](../README.en.md) · [Developer guide](README.en.md) · [License](../LICENSE)
 
-This guide covers CloudFlow 1.1.2 for Windows x64. Check your version at the bottom of **Настройки** (Settings). If your screen looks different, check which `CloudFlow.exe` you opened. The Start menu shortcut runs the installed version. The EXE inside the extracted ZIP runs the version in that folder.
+This guide covers CloudFlow 1.2 for Windows x64. Check your version at the bottom of **Настройки** (Settings). If your screen looks different, check which `CloudFlow.exe` you opened. The Start menu shortcut runs the installed version. The EXE inside the extracted ZIP runs the version in that folder.
 
 ## Get ready for a trip
 
@@ -21,6 +21,8 @@ If you keep music on an external drive and plan to travel with just your laptop,
 Automatic copying covers current and new matches while the app runs. Click **Остановить** (Stop) to turn it off and end the queue after the current file. The folder button opens the copies folder. File names include internal IDs. Removing a like keeps the copy on disk.
 
 ## A track still shows a cloud even though I have the file
+
+**Не скачано (Not downloaded)** means CloudFlow found an incomplete or damaged copy. Go online and click the status icon, then **Скачать заново** to start a fresh download. The old file stays on disk.
 
 **The cloud means CloudFlow can't find a linked local file.** You can try to download the track or link a file you already have.
 

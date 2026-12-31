@@ -3,11 +3,11 @@ import {ApiSettings,Availability,Explore,discover,activeDownload,downloadLabel} 
 import {Compass,Radio} from 'lucide-react'
 import {Duration,preloadDuration,usePlayerLength} from './Duration'
 import {ListPlus,Download,Ellipsis} from 'lucide-react'
-import {nextTrack,toggleRepeat,neighbours} from './player'
+import {nextTrack,toggleRepeat,neighbours,playbackPosition} from './player'
 import {disk} from './library.mjs'
 import {WifiOff,HardDrive,FileX} from 'lucide-react'
 import {likedDownloads,recoverDownloads,stopLikedDownloads,copyLikes,stopCopies,scan,folder,refreshLikes,switchOffline,offline,startDownload,cancelDownload,chooseDownloadDir} from './player'
-import React,{useEffect,useState,useSyncExternalStore,useRef} from 'react'
+import React,{useEffect,useLayoutEffect,useState,useSyncExternalStore,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Home,LibraryBig,Heart,History,ListMusic,Settings2,Search,Plus,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,Volume2,VolumeX,Music2,Cloud,Folder,FolderPlus,FileAudio,ChevronRight,ChevronUp,ChevronDown,X,ExternalLink,Trash2,SlidersHorizontal,Link,FileUp,AudioLines,Globe,Check,Disc3} from 'lucide-react'
 import '@fontsource-variable/manrope'
@@ -57,7 +57,7 @@ function Cover({t,player}){
  return <div className="cover" style={t?{background:'linear-gradient(130deg,hsl('+(t.title.length*33%360)+' 55% 52%),#272434)'}:{}}><I size={22}/>{src&&<Artwork key={src} src={src} player={player}/>}</div>
 }
 function Info({t,player=false}){
- return <><Cover t={t} player={player}/><div className="info"><strong>{t?.title||'Ничего не играет'}</strong><span>{t?.artist||'CloudFlow'}</span></div></>
+ return <><Cover t={t} player={player}/><div className="info"><strong>{t?.title||'Ничего не играет'}</strong><span>{t?.incomplete&&'Не скачано · '}{t?.artist||'CloudFlow'}</span></div></>
 }
 function TrackMenu({t,playlist,queue,current}){
  const ref=useRef(null)
@@ -137,7 +137,7 @@ function Rows({rows,queue=false,playlist=null,picking=false}){
  {playlist&&rows.length>1&&<><Btn i={ChevronUp} disabled={i===0} tip="Выше в плейлисте" fn={()=>shiftSong(playlist,i,-1)}/><Btn i={ChevronDown} disabled={i===rows.length-1} tip="Ниже в плейлисте" fn={()=>shiftSong(playlist,i,1)}/></>}
  {v.page==='История'&&!v.query&&<small title="Последнее прослушивание">{new Date(s.history[id].last).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small>}
  {queue&&i>0&&<><Btn i={ChevronUp} disabled={i===1} tip="Поднять" fn={()=>reorder(idx,idx-1)}/><Btn i={ChevronDown} disabled={i===rows.length-1} tip="Опустить" fn={()=>reorder(idx,idx+1)}/><Btn i={X} tip="Убрать из очереди" fn={()=>save({queue:s.queue.filter(x=>x!==id)})}/></>}
- {disk(t)&&t.url?<button className="icon available" title="Доступен офлайн" aria-label="Локальная копия" onClick={()=>update({dialog:'Локальная копия',download:t.url})}><HardDrive size={17}/></button>:<span className={disk(t)?'available':'unavailable'} title={disk(t)?'Доступен офлайн':t.url?'Только онлайн':'Файл не найден'}>{disk(t)?<HardDrive size={17}/>:t.url?<Cloud size={17}/>:<FileX size={17}/>}</span>}
+ {t.incomplete&&t.url?<button className="icon unavailable" title="Не скачано · неполный файл" aria-label="Не скачано" onClick={()=>update({dialog:'Сохранить офлайн',download:t.url})}><FileX size={17}/></button>:disk(t)&&t.url?<button className="icon available" title="Доступен офлайн" aria-label="Локальная копия" onClick={()=>update({dialog:'Локальная копия',download:t.url})}><HardDrive size={17}/></button>:<span className={disk(t)?'available':'unavailable'} title={disk(t)?'Доступен офлайн':t.url?'Только онлайн':'Файл не найден'}>{disk(t)?<HardDrive size={17}/>:t.url?<Cloud size={17}/>:<FileX size={17}/>}</span>}
  <Btn i={Heart} tip={yes?'Снять отметку':'Нравится'} fn={()=>like(id)} active={yes} fill={yes} size={18}/>
  <Duration track={t} clock={clock}/>
  <TrackMenu t={t} playlist={playlist} queue={queue} current={current}/>
@@ -302,7 +302,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 1.1.2 · Windows x64</p></div>
+ <p>CloudFlow 1.2 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
@@ -364,14 +364,16 @@ function Dialog(){
  <strong>{map.get(v.download)?.artist} — {map.get(v.download)?.title}</strong>
  {(()=>{
   const job=v.downloads[v.download],active=activeDownload(job),local=disk(map.get(v.download))
+  const incomplete=map.get(v.download)?.incomplete
   return <>
+   {incomplete&&<p role="status">Не скачано · файл неполный. Для офлайна скачай трек заново.</p>}
    <p>{offline()?'Без интернета можно привязать файл с компьютера.':'CloudFlow может скачать трек сам и сразу добавить его в офлайн-библиотеку. Для треков Go+ войди в SoundCloud в разделе «Аккаунт» — загрузка пойдёт с твоей сессией.'}</p>
    {job?.state==='error'&&<p role="alert">{job.message||'Не удалось скачать трек'}</p>}
    {job?.state==='cancelled'&&<p role="status">Скачивание отменено</p>}
    {active&&<p role="status">{downloadLabel(job)}{job.total&&job.downloaded?` · ${(job.downloaded/1048576).toFixed(1)} из ${(job.total/1048576).toFixed(1)} МБ`:''}</p>}
    {!offline()&&!local&&(active
     ?<button className="pill" onClick={()=>cancelDownload(v.download)}><X size={17}/>Отменить скачивание</button>
-    :<button className="yellow" disabled={v.busy} onClick={()=>startDownload(v.download)}><Download size={17}/>{job?.state==='error'?'Повторить скачивание':'Скачать в CloudFlow'}</button>)}
+    :<button className="yellow" disabled={v.busy} onClick={()=>startDownload(v.download)}><Download size={17}/>{incomplete?'Скачать заново':job?.state==='error'?'Повторить скачивание':'Скачать в CloudFlow'}</button>)}
    <div className="dlFolder"><span>Папка: {v.downloadDir||'Музыка\\CloudFlow'}</span><button className="pill" disabled={v.busy} onClick={()=>chooseDownloadDir()}>Изменить папку</button></div>
    {!offline()&&<button className="source" onClick={()=>task(async()=>{await api.site('download',v.download);close()})}><Download size={17}/>Страница загрузки на SoundCloud</button>}
    {!offline()&&<button className="source" onClick={()=>task(()=>api.open(v.download))}><ExternalLink size={18}/>Открыть в браузере</button>}
@@ -392,6 +394,31 @@ function Dialog(){
 }
 function Range({value,max,fn,label}){
  return <input type="range" aria-label={label} style={{'--value':100*value/(max||1)+'%'}} min="0" max={max||1} disabled={!max} value={Math.min(max||1,value)} onChange={e=>fn(+e.target.value)}/>
+}
+function Progress({length}){
+ const ref=useRef(null)
+ const playing=v.playing,pausedAt=playing?null:s.pos
+ useLayoutEffect(()=>{
+  const bar=ref.current
+  let frame
+  function draw(){
+   const time=Math.max(0,Math.min(length,pausedAt??playbackPosition()))
+   bar.valueAsNumber=time
+   bar.style.setProperty('--value',(length?time/length*100:0)+'%')
+   if(playing&&length)frame=requestAnimationFrame(draw)
+  }
+  draw()
+  return ()=>cancelAnimationFrame(frame)
+ },[length,playing,pausedAt,v.serial])
+ function arrow(e){
+  if(e.ctrlKey||e.altKey||e.metaKey)return
+  const delta={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1}[e.key]
+  if(!delta)return
+  e.preventDefault()
+  seek(Math.max(0,Math.min(length,playbackPosition()+delta)))
+ }
+ return <input ref={ref} type="range" aria-label="Позиция" min="0" max={length||1} step="any" disabled={!length}
+  onInput={e=>seek(e.currentTarget.valueAsNumber)} onKeyDown={arrow}/>
 }
 function useQueuePreload(){
  const localOnly=offline()
@@ -420,7 +447,7 @@ function Player(){
  useEffect(()=>{if(s.volume)lastVolume.current=s.volume},[s.volume])
  const repeat=s.repeat==='one'
  return <footer>
-  <div className="progress"><Range label="Позиция" value={s.pos} max={length} fn={seek}/></div>
+  <div className="progress"><Progress length={length}/></div>
   <div className="track"><Info t={t} player/></div>
   <div className="controls">
    <Btn i={Shuffle} tip={s.shuffle?'Перемешивание включено':'Перемешивание'} pressed={s.shuffle} active={s.shuffle} fn={toggleShuffle}/>

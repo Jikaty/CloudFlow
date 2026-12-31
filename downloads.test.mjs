@@ -23,6 +23,8 @@ test('yt-dlp arguments include progress protocol, paths, auth and URL terminator
  const base=buildArgs({url:'https://soundcloud.com/a/b',folder:'C:\\Music\\CloudFlow',temp:'C:\\Temp\\job'})
  assert.equal(base[base.indexOf('--encoding')+1],'utf-8')
  assert(base.includes('--no-overwrites'))
+ assert(base.includes('--no-continue'))
+ assert(base.includes('--abort-on-unavailable-fragments'))
  assert(base.includes('--no-playlist'));assert(base.includes('--newline'))
  const tpl=base[base.indexOf('--progress-template')+1]
  assert(tpl.startsWith('download:CFP '))
@@ -87,4 +89,22 @@ test('explicit proxy selection is propagated to yt-dlp',()=>{
   if(mode==='system')assert.equal(i,-1)
   else {assert(i>=0);assert.equal(args[i+1],mode==='direct'?'':mode+'://127.0.0.1:10808')}
  }
+})
+
+test('playable prefix, incomplete m4a box and short full clip',async()=>{
+ const {inspectAudio,checkLength}=await import('./offline-audio.mjs')
+ const fs=await import('node:fs/promises')
+ const path=await import('node:path')
+ const dir=await fs.mkdtemp(path.join((await import('node:os')).tmpdir(),'cf-audio-'))
+ const file=path.join(dir,'sample.m4a')
+ try{
+  const header=Buffer.alloc(16)
+  header.writeUInt32BE(64);header.write('mdat',4)
+  await fs.writeFile(file,header)
+  const format={container:'M4A',duration:30}
+  assert.equal(await inspectAudio(file,await fs.stat(file),format),0)
+  assert.throws(()=>checkLength(10,179),/не полностью/)
+  assert.throws(()=>checkLength(0,0))
+  assert.doesNotThrow(()=>checkLength(9.98,10))
+ }finally{await fs.unlink(file);await fs.rmdir(dir)}
 })

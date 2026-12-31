@@ -1,4 +1,12 @@
-export function disk(t){return t&&!t.missing&&(t.url?t.localId:t.id)}
+// Allow for rounding and encoder padding, including on very short clips.
+export function tooShort(actual,expected){
+ return expected>0&&actual+Math.min(3,expected*0.05)<expected
+}
+
+export function disk(t){return t&&!t.missing&&!t.incomplete&&(t.url?t.localId:t.id)}
+export function trackLength(t){
+ return (t?.localId&&disk(t)&&t.fileDuration)||t?.expectedDuration||t?.duration||0
+}
 export function key(t){
  const norm=x=>String(x||'').normalize('NFKC').toLowerCase().replace(/[\s._–—-]+/g,' ').trim()
  return JSON.stringify([norm(t.artist),norm(t.title)])
@@ -10,10 +18,12 @@ export function mergeLibrary(state,incoming=[],missing=null,binding=null){
    const id=attached.get(row.id)
    if(id){
      const t=map.get(id)
-     if(t.manualFile||key(t)===key(row)&&(!t.duration||!row.duration||Math.abs(row.duration-t.duration)<=3)){
-       t.cover=row.cover;t.missing=false;continue
+     if(t.manualFile||t.incomplete||key(t)===key(row)&&(!t.duration||!row.duration||Math.abs(row.duration-t.duration)<=3)){
+       t.cover=row.cover;t.fileDuration=row.duration;t.missing=false
+       if(tooShort(row.duration,t.expectedDuration||t.duration))t.incomplete=true
+       continue
      }
-     delete t.localId;delete t.cover
+     delete t.localId;delete t.fileDuration;delete t.incomplete;delete t.fileStamp;delete t.cover
    }
    const old=map.get(row.id)
    if(old&&row.url&&!row.urn&&old.urn)continue
@@ -30,17 +40,20 @@ export function mergeLibrary(state,incoming=[],missing=null,binding=null){
    const active=files.filter(t=>!t.missing)
    if(cloud.length!==1||active.length!==1)continue
    const c=cloud[0],f=active[0]
-   if(c.localId&&!c.missing||!f.artist||f.artist==='На компьютере'||!f.title)continue
-   if(c.duration&&f.duration&&Math.abs(c.duration-f.duration)>3)continue
-   delete c.manualFile;c.localId=f.id;c.cover=f.cover;c.missing=false
+   if(disk(c)||!f.artist||f.artist==='На компьютере'||!f.title)continue
+   if(tooShort(f.duration,c.expectedDuration||c.duration)||c.duration&&f.duration&&Math.abs(c.duration-f.duration)>3)continue
+   delete c.manualFile;delete c.incomplete;delete c.fileStamp;c.localId=f.id;c.fileDuration=f.duration;c.cover=f.cover;c.missing=false
    map.delete(f.id);alias.set(f.id,c.id)
  }
  if(binding){
    const {url,row}=binding
    const target=map.get(url)
-   if(!target?.url||target.localId&&!target.missing&&target.localId!==row.id)throw Error('У трека уже есть файл или он удалён')
+   if(!target?.url||disk(target)&&target.localId!==row.id)throw Error('У трека уже есть файл или он удалён')
    if([...map.values()].some(t=>t.id!==url&&t.localId===row.id))throw Error('Файл уже связан с другим треком')
-   target.localId=row.id;target.cover=row.cover;target.manualFile=true;target.missing=false
+   if(row.incomplete||tooShort(row.duration,target.expectedDuration||target.duration))throw Error('Файл скачан не полностью. Скачай трек заново.')
+   delete target.incomplete;delete target.fileStamp
+   if(row.expectedDuration)target.expectedDuration=row.expectedDuration
+   target.localId=row.id;target.fileDuration=row.duration;target.cover=row.cover;target.manualFile=true;target.missing=false
    map.delete(row.id);alias.set(row.id,url)
  }
  const remap=id=>alias.get(id)||id

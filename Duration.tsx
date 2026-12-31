@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {api,offline} from './player'
+import {trackLength} from './library.mjs'
 
 const known=new Map(),checks=new Map(),pending=new Map(),retry=new Map()
 const player=0,neighbour=1,visibleRow=2,bufferedRow=3
@@ -59,7 +60,7 @@ function subscribe(url,fn,priority){
 }
 
 export function preloadDuration(track){
- if(!track?.url||track.duration||known.has(track.url))return
+ if(!track?.url||trackLength(track)||known.has(track.url))return
  let cancelled=false,unsubscribe
  cached(track.url).then(seconds=>{
   if(!cancelled&&!seconds)unsubscribe=subscribe(track.url,()=>{},neighbour)
@@ -68,10 +69,10 @@ export function preloadDuration(track){
 }
 
 export function usePlayerLength(track,actual){
- const url=track?.url,localOnly=offline()
+ const url=track?.url,localOnly=offline(),length=trackLength(track)
  const [result,setResult]=useState(null)
  useEffect(()=>{
-  if(!url||actual||track.duration)return
+  if(!url||actual||length)return
   let disposed=false,unsubscribe
   const show=seconds=>{if(!disposed&&seconds)setResult({url,seconds})}
   cached(url).then(seconds=>{
@@ -79,16 +80,18 @@ export function usePlayerLength(track,actual){
    else if(!disposed&&!localOnly)unsubscribe=subscribe(url,show,player)
   })
   return ()=>{disposed=true;unsubscribe?.()}
- },[url,actual,track?.duration,localOnly])
- return actual||track?.duration||known.get(url)||(result&&result.url===url?result.seconds:0)
+ },[url,actual,length,localOnly])
+ return actual||length||known.get(url)||(result&&result.url===url?result.seconds:0)
 }
 export function Duration({track,clock}){
  const ref=useRef(null),url=track.url
  const [result,setResult]=useState(null)
- const seconds=track.duration||known.get(url)||(result&&result.url===url?result.seconds:0)
+ const seconds=trackLength(track)||known.get(url)||(result&&result.url===url?result.seconds:0)
  const localOnly=offline()
  useEffect(()=>{
-  if(!url||seconds)return
+  // Old downloads may have a playable prefix but no independent length yet.
+  // Cache the source length for the next library scan while this row is visible.
+  if(!url||seconds&&(!track.localId||track.expectedDuration||known.has(url)))return
   let timer,unsubscribe,disposed=false
   const node=ref.current,root=node.closest('article')
   const show=value=>{if(!disposed&&value)setResult({url,seconds:value})}
@@ -106,6 +109,6 @@ export function Duration({track,clock}){
   },{root,rootMargin:'372px 0px'})
   observer.observe(node)
   return ()=>{disposed=true;clearTimeout(timer);unsubscribe?.();observer.disconnect()}
- },[url,seconds,localOnly])
+ },[url,seconds,localOnly,track.localId,track.expectedDuration])
  return <time ref={ref} title={seconds?'Длительность':'Длительность пока недоступна'}>{seconds?clock(seconds):'—'}</time>
 }

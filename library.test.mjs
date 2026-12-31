@@ -1,9 +1,21 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mergeLibrary,disk,synced,pollingDelay,INTERVAL} from './library.mjs'
+import {mergeLibrary,disk,trackLength,synced,pollingDelay,INTERVAL} from './library.mjs'
 import {collect} from './core.mjs'
 const cloud={id:'url',url:'url',artist:'Artist',title:'One',duration:210}
 const file={id:'file',artist:'artist',title:' ONE ',duration:211}
+test('a linked file uses its own length even if the cached preview was short',()=>{
+ const state={...base,tracks:[{...cloud,duration:10}]}
+ const linked=mergeLibrary(state,[],null,{url:cloud.url,row:file})
+ assert.equal(trackLength(linked.tracks[0]),211)
+ assert.equal(trackLength({...linked.tracks[0],missing:true}),10)
+ const changed=mergeLibrary(linked,[{...file,duration:5}])
+ assert.equal(disk(changed.tracks[0]),false)
+ assert.equal(trackLength(changed.tracks[0]),10)
+ const restored=mergeLibrary(changed,[],null,{url:cloud.url,row:{...file,id:'fresh'}})
+ assert.equal(disk(restored.tracks[0]),'fresh')
+ assert.equal(trackLength(restored.tracks[0]),211)
+})
 const base={tracks:[file],history:{file:{count:1,last:1}},queue:['file','url'],index:0,likes:['file']}
 test('merge keeps the queue, history and marks',()=>{
  const s=mergeLibrary(base,[cloud])

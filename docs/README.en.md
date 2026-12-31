@@ -4,7 +4,7 @@
 
 [About CloudFlow](../README.en.md) · [User guide](guide.en.md) · [Build](#build) · [Code map](#code-map) · [Tests](#tests) · [License](../LICENSE)
 
-This guide covers **1.1.2 for Windows x64**. To follow the startup process, start with [main.ts](../main.ts), then read [preload.cjs](../preload.cjs) and [player.ts](../player.ts). To work on a particular screen, use the [code map](#code-map).
+This guide covers **1.2 for Windows x64**. To follow the startup process, start with [main.ts](../main.ts), then read [preload.cjs](../preload.cjs) and [player.ts](../player.ts). To work on a particular screen, use the [code map](#code-map).
 
 > [PolyForm Noncommercial 1.0.0](../LICENSE) lets you study, change, build and distribute your own versions of CloudFlow for noncommercial purposes. When sharing the software, include the terms or a link to them and all lines marked `Required Notice:`.
 
@@ -159,7 +159,7 @@ CloudFlow passes manual HTTP, SOCKS5 and direct settings to yt-dlp. In system mo
 
 ## Tests
 
-The [npm test script](../package.json) runs Node tests without building Electron. Build the EXE before UI tests. The scripts expect `../bundle0120/CloudFlow.exe` even though the app version is 1.1.2.
+The [npm test script](../package.json) runs Node tests without building Electron. Build the EXE before UI tests. The scripts expect `../bundle0120/CloudFlow.exe` even though the app version is 1.2.
 
 ```powershell
 npm.cmd test
@@ -203,14 +203,14 @@ Install NSIS 3 and add `makensis.exe` to the current shell's PATH. [setup.nsi](.
 New-Item -ItemType Directory -Force -Path ..\..\outputs | Out-Null
 Copy-Item .\setup.nsi ..\setup.nsi
 makensis.exe ..\setup.nsi
-Get-FileHash ..\..\outputs\CloudFlow-1.1.2-Setup.exe -Algorithm SHA256
+Get-FileHash ..\..\outputs\CloudFlow-1.2-Setup.exe -Algorithm SHA256
 ```
 
 For a ZIP, use `tar.exe` on recent versions of Windows. The archive will contain the `bundle0120` folder.
 
 ```powershell
-tar.exe -a -cf ..\..\outputs\CloudFlow-1.1.2-win-x64.zip -C .. bundle0120
-Get-FileHash ..\..\outputs\CloudFlow-1.1.2-win-x64.zip -Algorithm SHA256
+tar.exe -a -cf ..\..\outputs\CloudFlow-1.2-win-x64.zip -C .. bundle0120
+Get-FileHash ..\..\outputs\CloudFlow-1.2-win-x64.zip -Algorithm SHA256
 ```
 
 ### Before a release

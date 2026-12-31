@@ -1,3 +1,4 @@
+import {inspectAudio,checkLength,publishFile} from './offline-audio.mjs'
 import {app,BrowserWindow,session,protocol,dialog,ipcMain,net,shell,nativeImage} from 'electron'
 import {DatabaseSync} from 'node:sqlite'
 import path from 'node:path'
@@ -57,16 +58,21 @@ async function importFiles(kind){
  if(list)return links(r.filePaths.map(f=>fs.readFileSync(f,'utf8')).join('\n'))
  let paths=folder?(await fs.promises.readdir(r.filePaths[0],{recursive:true,withFileTypes:true})).filter(d=>d.isFile()).map(d=>path.join(d.parentPath,d.name)):r.filePaths
  for(const f of paths)watcher.allow(f)
- return parseFiles(paths,kind==='single')
+ return parseFiles(paths,kind==='single',kind==='single'?{expected:0}:null)
 }
-async function parseFiles(paths,strict=false){
+async function parseFiles(paths,strict=false,validation=null){
  let rows=[],{parseFile}=await import('./metadata.mjs'),index=new Map([...files].map(([id,f])=>[f.toLowerCase(),id]))
  for(let f of paths){
-  if(storage.inside(f))continue
+  if(storage.inside(f)||f.split(path.sep).some(part=>part.startsWith('.cloudflow-job-'))&&!validation?.publish)continue
   if(!exts.includes(path.extname(f).slice(1).toLowerCase()))continue
   let id=index.get(f.toLowerCase())||randomUUID(),meta
-  try{meta=await parseFile(f)}catch{}
+  try{meta=await parseFile(f,{duration:strict})}catch{}
   if(strict&&!meta?.format?.container)throw Error('Не удалось распознать аудиофайл')
+  if(validation){
+    const duration=await inspectAudio(f,await fs.promises.stat(f),meta.format)
+    checkLength(duration,validation.expected)
+    if(validation.publish)f=await validation.publish(f)
+  }
   if(strict)id=[...files].find(([,name])=>name.toLowerCase()===f.toLowerCase())?.[0]||id
   const picture=meta?.common.picture?.[0]?.data
   if(picture&&picture.length<12000000){
@@ -103,6 +109,13 @@ else app.whenReady().then(async()=>{
  await ses.setProxy(proxy(settings))
  const lengths=durations(db,ses,()=>offline)
  route('duration',lengths.get)
+ const expectedLength=async t=>Math.max(await lengths.get(t.url,true),t.expectedDuration||0,t.duration||0)
+ route('fileDuration',async id=>{
+   if(!files.has(id))return 0
+   const {parseFile}=await import('./metadata.mjs')
+   const meta=await parseFile(await storage.resolve(id),{skipCovers:true})
+   return meta.format.duration||0
+ })
  const art=artwork(db,ses,()=>offline)
  ses.protocol.handle('flow',async req=>{
   let u=new URL(req.url),f=u.pathname.slice(1)
@@ -126,7 +139,7 @@ else app.whenReady().then(async()=>{
  win.webContents.setWindowOpenHandler(({url})=>{if(/^https:\/\/(www\.)?soundcloud\.com\//.test(url))shell.openExternal(url);return {action:'deny'}})
  win.webContents.on('will-navigate',e=>e.preventDefault())
  storage=copies({route,files})
- watcher=folders({storage,route,win,read,save,files,parse:parseFiles,exts})
+ watcher=folders({storage,route,win,read,save,files,parse:parseFiles,exts,expectedLength})
  const fileIds=s=>new Set(s.tracks.map(t=>t.localId||(!t.url?t.id:null)).filter(Boolean))
  let prior=fileIds(read('state',{tracks:[]}))
  route('read',()=>({state:{...read('state',{}),pos:read('pos',0)},settings}))
@@ -168,8 +181,10 @@ else app.whenReady().then(async()=>{
      const file=path.join(folder,filename)
      if(used.has(file.toLowerCase()))continue
      try{
-       const [row]=await parseFiles([file],true)
+       const expected=await expectedLength(t)
+       const [row]=await parseFiles([file],true,{expected})
        if(!row)continue
+       row.expectedDuration=expected
        watcher.allow(file)
        matches.push({url:t.url,row})
      }catch{}
@@ -177,11 +192,20 @@ else app.whenReady().then(async()=>{
    return matches
  })
  route('sync',sync)
- const finished=async(url,file)=>{
-    const [row]=await parseFiles([file],true)
-    if(!row)throw Error()
+ const finished=async(url,file,delivery=null)=>{
+    const track=read('state',{tracks:[]}).tracks.find(t=>t.url===url)
+    if(!track)throw Error('Трек удалён из библиотеки')
+    const expected=Math.max(await expectedLength(track),delivery?.expected||0)
+    const publish=delivery?async source=>{
+      file=await publishFile(source,delivery.folder,delivery.cancelled)
+      return file
+    }:null
+    const [row]=await parseFiles([file],true,{expected,publish})
+    if(!row)throw Error('Неподдерживаемый формат')
+    row.expectedDuration=expected
     watcher.allow(file)
     if(!win.isDestroyed())win.webContents.send('savedAudio',{url,row})
+    return file
  }
  const {apply:applySite,shutdown,downloadToken}=await account({win,settings,route,read,save,request,sync,exts,finished,isOffline:()=>offline})
  const dl=downloads({route,win,ses,web:session.fromPartition('persist:cloudflow-site'),isOffline:()=>offline,finished,read,save,oauth:downloadToken})

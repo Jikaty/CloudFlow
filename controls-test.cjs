@@ -40,6 +40,20 @@ assert.equal(await control('Повтор: выключен').getAttribute('aria-
 assert.equal(await control('Перемешивание').getAttribute('aria-pressed'),'false')
 await click('Перемешивание')
 await playing()
+// Even when less than one second passes, the thumb and fill should advance together.
+const progress=await page.locator('.progress input').evaluate(async bar=>{
+ const positions=new Set()
+ const until=performance.now()+700
+ let error=0
+ while(performance.now()<until){
+  await new Promise(resolve=>requestAnimationFrame(resolve))
+  positions.add(bar.valueAsNumber)
+  const fill=parseFloat(bar.style.getPropertyValue('--value'))
+  error=Math.max(error,Math.abs(fill-100*bar.valueAsNumber/Number(bar.max)))
+ }
+ return {count:positions.size,error}
+})
+assert(progress.count>4&&progress.error<0.01,JSON.stringify(progress))
 const ids=(await state()).tracks.map(t=>t.id)
 assert.equal(ids.length,5)
 const mixed=await state()

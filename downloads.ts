@@ -99,7 +99,8 @@ export function downloads({route,win,ses,web,isOffline,finished,read,save,oauth}
  async function fail(job,text,extra={}){
   if(jobs.get(job.url)!==job)return
   jobs.delete(job.url)
-  setJob(job,{state:'error',message:text,...extra})
+  if(job.cancelled)setJob(job,{state:'cancelled',message:'Скачивание отменено'})
+  else setJob(job,{state:'error',message:text,...extra})
   await cleanup(job)
  }
  async function run(job){
@@ -110,10 +111,15 @@ export function downloads({route,win,ses,web,isOffline,finished,read,save,oauth}
    const folder=await ensureFolder()
    const auth=await authArgs(job)
    if(job.cancelled){jobs.delete(url);setJob(job,{state:'cancelled',message:'Скачивание отменено'});await cleanup(job);return}
-   const tmp=await fsp.mkdtemp(path.join(os.tmpdir(),'cloudflow-dl-'))
+   const tmp=await fsp.mkdtemp(path.join(folder,'.cloudflow-job-'))
    job.tmp=tmp
-   const args=buildArgs({url,folder,temp:tmp,cookiesFile:auth.cookiesFile,oauth:auth.oauth,ffmpeg:findFfmpeg(),settings:read('proxy',{mode:'system'})})
+   const staging=path.join(tmp,'audio')
+   await fsp.mkdir(staging)
+   if(job.cancelled||isOffline())throw Error('Скачивание отменено')
+   const args=buildArgs({url,folder:staging,temp:tmp,cookiesFile:auth.cookiesFile,oauth:auth.oauth,ffmpeg:findFfmpeg(),settings:read('proxy',{mode:'system'})})
    const resultPath=path.join(tmp,'result.txt')
+   const durationPath=path.join(tmp,'duration.txt')
+   args.unshift('--print-to-file','after_move:%(duration)s',durationPath)
    args.unshift('--print-to-file','after_move:%(filepath)s',resultPath)
    const cmd=launch(ytdlp,args)
    const child=spawn(cmd.file,cmd.args,{windowsHide:true,env:{...cmd.env,PYTHONIOENCODING:'utf-8'},stdio:['ignore','pipe','pipe']})
@@ -153,12 +159,18 @@ export function downloads({route,win,ses,web,isOffline,finished,read,save,oauth}
     }catch{}
     if(!file||!fs.existsSync(file)){await fail(job,'yt-dlp не сообщил путь к сохранённому файлу');return}
     if(jobs.get(url)!==job)return
-    setJob(job,{state:'saving',percent:100,file})
+    if(path.dirname(path.resolve(file))!==staging){
+     await fail(job,'Загрузчик вернул файл не из текущей попытки.');return
+    }
+    setJob(job,{state:'saving',percent:100})
     try{
-     await finished(url,file)
+     const seconds=Number(await fsp.readFile(durationPath,'utf8').catch(()=>''))||0
+     const expected=Number.isFinite(seconds)?seconds:0
+     const cancelled=()=>job.cancelled||jobs.get(url)!==job||isOffline()
+     file=await finished(url,file,{folder,expected,cancelled})
      if(jobs.get(url)===job){jobs.delete(url);setJob(job,{state:'done',percent:100,file});await cleanup(job)}
     }catch(e){
-     await fail(job,'Файл скачан, но CloudFlow не смог его привязать: '+message(e))
+     await fail(job,message(e))
     }
    })
   }catch(e){

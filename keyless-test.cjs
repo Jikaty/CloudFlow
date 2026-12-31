@@ -4,8 +4,8 @@ const fake=path.join(os.tmpdir(),'cloudflow-fake-ytdlp-'+Date.now()+'.mjs')
 fs.writeFileSync(fake,`import fs from 'node:fs';import path from 'node:path'
 const args=process.argv.slice(2),i=args.indexOf('-P'),folder=args[i+1],url=args.at(-1)
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
-if(url.endsWith('/k5')&&!fs.existsSync(path.join(folder,'retry.flag'))){
- fs.writeFileSync(path.join(folder,'retry.flag'),'1')
+if(url.endsWith('/k5')&&!fs.existsSync(path.join(path.dirname(path.dirname(folder)),'retry.flag'))){
+ fs.writeFileSync(path.join(path.dirname(path.dirname(folder)),'retry.flag'),'1')
  process.stderr.write('ERROR: Unable to download JSON: timed out')
  process.exit(1)
 }
@@ -45,7 +45,7 @@ const launch=()=>_electron.launch({executablePath:path.resolve('../bundle0120/Cl
   await app.evaluate(({session})=>{
    const ses=session.defaultSession,orig=ses.fetch.bind(ses)
    global.calls=[]
-   const track=i=>({kind:'track',id:100+i,urn:'soundcloud:tracks:'+(100+i),permalink_url:'https://soundcloud.com/fixture/k'+i,title:'Keyless Track '+i,duration:120000+i*1000,sharing:'public',genre:'Ambient',tag_list:'chill',created_at:new Date().toISOString(),user:{username:'Keyless Demo'},downloadable:false})
+   const track=i=>({kind:'track',id:100+i,urn:'soundcloud:tracks:'+(100+i),permalink_url:'https://soundcloud.com/fixture/k'+i,title:'Keyless Track '+i,duration:1000,sharing:'public',genre:'Ambient',tag_list:'chill',created_at:new Date().toISOString(),user:{username:'Keyless Demo'},downloadable:false})
    global.fixture=track
    ses.fetch=async(url,options)=>{
     const s=String(url)

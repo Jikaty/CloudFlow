@@ -1,8 +1,9 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {dialog} from 'electron'
+import {auditCopy} from './offline-audio.mjs'
 
-export function folders({storage,route,win,read,save,files,parse,exts}){
+export function folders({storage,route,win,read,save,files,parse,exts,expectedLength}){
  let roots=read('roots',[]), stamps=new Map(read('stamps',[])),excluded=new Set(read('excluded',[]))
  const remember=()=>{save('roots',roots);save('stamps',[...stamps]);save('excluded',[...excluded])}
  const key=f=>path.resolve(f).toLowerCase()
@@ -24,7 +25,7 @@ export function folders({storage,route,win,read,save,files,parse,exts}){
       let entries
       try{entries=await fs.readdir(dir,{withFileTypes:true})}catch{failed.push(dir);return}
       for(const entry of entries){
-        if(entry.isSymbolicLink())continue
+        if(entry.isSymbolicLink()||entry.name.startsWith('.cloudflow-job-'))continue
         const f=path.join(dir,entry.name)
         if(entry.isDirectory())await walk(f)
         else if(entry.isFile()&&exts.includes(path.extname(f).slice(1).toLowerCase())&&!excluded.has(key(f)))candidates.add(f)
@@ -47,7 +48,21 @@ export function folders({storage,route,win,read,save,files,parse,exts}){
     let rows=changed.length?await parse(changed):[]
     if(changed.length)remember()
     const copies=await storage.list(),available=new Set(copies)
-    return {rows,copies,missing:missing.filter(id=>!available.has(id)),failed,checked:[...known.values()]}
+    const absent=new Set(missing.filter(id=>!available.has(id)))
+    const linked=read('state',{tracks:[]}).tracks.filter(t=>t.url&&t.localId&&files.has(t.localId)&&!absent.has(t.localId))
+    const verified=[]
+    for(let i=0;i<linked.length;i+=8)await Promise.all(linked.slice(i,i+8).map(async t=>{
+      const id=t.localId
+      try{
+        const copy=available.has(id)
+        const file=copy?await storage.resolve(id):files.get(id)
+        const stat=copy?await fs.stat(file):null
+        const sig=copy?'copy:'+stat.size+'-'+stat.mtimeMs:stamps.get(key(file))
+        const result=await auditCopy(t,file,sig,await expectedLength(t))
+        if(result)verified.push(result)
+      }catch{absent.add(id)}
+    }))
+    return {rows,copies,verified,missing:[...absent],failed,checked:[...known.values()]}
    }finally{busy=false}
  })
  return {

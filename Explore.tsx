@@ -22,10 +22,11 @@ export function downloadLabel(job){
  return 'Скачать'
 }
 export function DownloadButton({url,track=null}){
- const job=v.downloads[url]
+ const incomplete=map.get(url)?.incomplete
+ const job=incomplete&&v.downloads[url]?.state==='done'?null:v.downloads[url]
  if(activeDownload(job))return <button className="pill dlActive" title="Отменить скачивание" aria-label="Отменить скачивание" onClick={()=>cancelDownload(url)}><X size={15}/>{downloadLabel(job)}</button>
  function begin(){if(track)keepTrack(track);startDownload(url)}
- return <button className="pill" disabled={offline()||job?.state==='done'} title={job?.state==='error'?job.message||'Ошибка скачивания':'Скачать трек в папку CloudFlow'} onClick={begin}><Download size={15}/>{downloadLabel(job)}</button>
+ return <button className="pill" disabled={offline()||job?.state==='done'} title={job?.state==='error'?job.message||'Ошибка скачивания':'Скачать трек в папку CloudFlow'} onClick={begin}><Download size={15}/>{incomplete?'Скачать заново':downloadLabel(job)}</button>
 }
 export function ApiSettings(){
  const form=useRef(null)

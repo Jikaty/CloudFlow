@@ -1,4 +1,4 @@
-import {disk,mergeLibrary,synced,pollingDelay,INTERVAL} from './library.mjs'
+import {disk,trackLength,mergeLibrary,synced,pollingDelay,INTERVAL} from './library.mjs'
 import {importBatch} from './liked-page.mjs'
 import {mix,links} from './core.mjs'
 export const api=window.flow
@@ -7,6 +7,17 @@ export let view={copies:new Set(),copying:false,roots:[],account:{},downloads:{}
 export let map=new Map()
 export const cur=()=>map.get(s.queue[s.index])
 const audio=new Audio()
+let widgetSample=0,widgetDrift=0
+
+// Only the seek bar reads this clock every frame. Keep persistence on media events.
+export function playbackPosition(){
+ if(!view.playing)return s.pos
+ if(!view.widget)return audio.currentTime
+ if(!widgetSample)return s.pos
+ // Ease out small timing errors and stop extrapolating if the stream stalls.
+ const elapsed=(performance.now()-widgetSample)/1000
+ return s.pos+Math.min(0.5,elapsed)+widgetDrift*Math.max(0,1-elapsed/0.25)
+}
 let recorded=false,timer,toast,revision=0,sub=()=>{},failed=0
 export const subscribe=fn=>{sub=fn;return ()=>sub=()=>{}}
 export const snapshot=()=>revision
@@ -29,7 +40,7 @@ export async function init(){
  if(typeof s.shuffle!=='boolean')s.shuffle=false
  if(!Array.isArray(s.sourceOrder))s.sourceOrder=[]
  audio.volume=s.volume/100
- update({settings,duration:cur()?.duration||0})
+ update({settings,duration:trackLength(cur())})
  update({roots:await api.roots(),account:await api.account()})
  try{
   const [downloads,downloadDir]=await Promise.all([api.downloadState?.(),api.downloadDir?.('get')])
@@ -68,14 +79,14 @@ export async function init(){
      imported=[]
    }
  })
+ api.savedAudio?.(linkAudio)
  await scan()
  if(s.autoCopies)scheduleCopies()
  refreshLikes()
  setInterval(()=>refreshLikes(),INTERVAL)
- setInterval(()=>{if(view.roots.length||s.tracks.some(t=>disk(t)||t.missing))scan()},12000)
+ setInterval(()=>{if(view.roots.length||s.tracks.some(t=>t.localId||disk(t)||t.missing))scan()},12000)
  window.addEventListener('offline',()=>{stopLikedDownloads();if(view.widget){let resume=view.playing;stop();if(resume)move(1)}update()})
  window.addEventListener('online',()=>{update();refreshLikes()})
- api.savedAudio?.(linkAudio)
  api.downloadProgress?.(job=>{
   if(!job?.url)return
   const prev=view.downloads[job.url]
@@ -109,7 +120,7 @@ export function detachAudio(id){
  const track=map.get(id)
  if(!track?.url||!track.localId)return
  if(cur()?.id===id)stop()
- const {localId,manualFile,missing,cover,...online}=track
+ const {localId,fileDuration,fileStamp,incomplete,manualFile,missing,cover,...online}=track
  save({tracks:s.tracks.map(t=>t.id===id?online:t)})
  update({dialog:''})
  note('Связь убрана. Файл остался на диске.')
@@ -140,9 +151,9 @@ export function recoverDownloads(andStart=false){
   let count=0
   const tracks=s.tracks.map(t=>{
    const row=byUrl.get(t.url)
-   if(!row||t.localId||!s.likes.includes(t.id))return t
+   if(!row||disk(t)||!s.likes.includes(t.id))return t
    count++
-   return {...t,localId:row.id,manualFile:true,missing:false,cover:row.cover}
+   return {...t,localId:row.id,fileDuration:row.duration,expectedDuration:row.expectedDuration||t.expectedDuration,fileStamp:null,incomplete:false,manualFile:true,missing:false,cover:row.cover}
   })
   if(count)save({tracks})
   if(count||!andStart)note('Привязано файлов из папки загрузок: '+count)
@@ -229,8 +240,22 @@ export async function scan(){
    if(res.copies)update({copies:new Set(res.copies)})
    const missing=new Set(res.missing),checked=new Set(res.checked)
    const dirty=s.tracks.some(t=>checked.has(t.localId||t.id)&&!!t.missing!==missing.has(t.localId||t.id))
-   if(dirty||res.rows.length){
-     save(mergeLibrary(s,res.rows,missing))
+   const verified=new Map((res.verified||[]).map(check=>[check.id,check]))
+   if(dirty||res.rows.length||verified.size){
+     const result=mergeLibrary(s,res.rows,missing)
+     for(const track of result.tracks){
+       const check=verified.get(track.localId)
+       if(!check)continue
+       const {id,...status}=check
+       Object.assign(track,status)
+       if(track.incomplete&&view.downloads[track.url]?.state==='done')delete view.downloads[track.url]
+     }
+     const previous=disk(cur())
+     save(result)
+     if(!view.widget){
+       if(previous&&cur()?.incomplete&&view.loaded)stop()
+       if(!view.loaded||cur()?.localId)update({duration:trackLength(cur())})
+     }
      if(res.rows.length)note('Файлов обнаружено или обновлено: '+res.rows.length)
    }
    update({folderStatus:res.failed.length?'Недоступно папок: '+res.failed.length:'Проверено в '+new Date().toLocaleTimeString('ru')})
@@ -364,6 +389,7 @@ function started(){
  update({playing:true,error:''})
 }
 function stop(){
+ widgetSample=0
  clearTimeout(timer);audio.pause();audio.removeAttribute('src');audio.load()
  update({loaded:false,playing:false,duration:0,widget:'',error:''})
 }
@@ -380,12 +406,21 @@ export function play(i,offset=0,forceWeb=false){
  stop();recorded=false
  save({index:i,pos:offset})
  let serial=view.serial+1
- update({serial,loaded:true,duration:t.duration||0})
- if(t.url&&(!disk(t)||forceWeb)){
+ const web=t.url&&(!disk(t)||forceWeb)
+ update({serial,loaded:true,duration:web?t.expectedDuration||t.duration||0:trackLength(t)})
+ if(web){
   update({widget:'flow://bridge/widget.html#'+encodeURIComponent(JSON.stringify([t.url,s.volume]))})
   timer=setTimeout(fail,22000)
  }else{
    audio.src='flow://home/audio/'+disk(t)
+   // Older linked files may have a cached stream duration from the first fragment.
+   if(t.localId&&!t.fileDuration&&!t.incomplete)api.fileDuration(t.localId).then(seconds=>{
+     const current=cur()
+     if(!Number.isFinite(seconds)||seconds<=0||serial!==view.serial||!view.loaded||view.widget||current?.localId!==t.localId)return
+     current.fileDuration=seconds
+     view.duration=seconds
+     save()
+   }).catch(()=>{})
    if(offset)audio.currentTime=offset
    audio.play().catch(e=>{
      if(serial!==view.serial||e.name==='AbortError'||!view.loaded)return
@@ -395,19 +430,26 @@ export function play(i,offset=0,forceWeb=false){
  }
 }
 
-function tick(time){
- let write=Math.floor(time/5)!==Math.floor(s.pos/5)
+function tick(time,force=false){
+ const changed=Math.floor(time)!==Math.floor(s.pos)
+ const write=Math.floor(time/5)!==Math.floor(s.pos/5)
  s.pos=time
- if(write)api.position(time)
- update()
+ if(write||force)api.position(time)
+ if(changed||force||!view.playing)update()
 }
 audio.onplaying=started
 audio.ontimeupdate=()=>{if(audio.hasAttribute('src')&&view.loaded&&!view.widget)tick(audio.currentTime)}
-audio.onpause=()=>{if(!view.widget&&audio.paused){update({playing:false});api.position(s.pos)}}
+audio.onpause=()=>{
+ if(view.widget||!audio.paused||!view.loaded||!audio.hasAttribute('src'))return
+ s.pos=audio.currentTime
+ update({playing:false})
+ api.position(s.pos)
+}
 function rememberDuration(value){
  if(!view.loaded||!cur()||!Number.isFinite(value)||value<=0)return
  const track=cur()
- if(!track.duration){
+ if(!view.widget&&track.localId&&track.fileDuration)return
+ if(!track.duration&&!track.localId){
    track.duration=value
    save()
  }
@@ -421,8 +463,20 @@ window.addEventListener('message',e=>{
  if(type==='ready'){if(s.pos)send('seek',s.pos);send('vol',s.volume)}
  if(type==='failed'&&view.loaded)fail()
  if(type==='play')started()
- if(type==='pause')update({playing:false})
- if(type==='time'&&Number.isFinite(value))tick(value)
+ if(type==='pause'){
+  s.pos=playbackPosition()
+  widgetSample=0
+  update({playing:false})
+  api.position(s.pos)
+ }
+ if(type==='time'&&Number.isFinite(value)){
+  if(value!==s.pos){
+   const drift=playbackPosition()-value
+   widgetDrift=widgetSample&&Math.abs(drift)<0.2?drift:0
+   widgetSample=view.playing?performance.now():0
+  }
+  tick(value)
+ }
  if(type==='duration'&&view.widget)rememberDuration(value)
  if(type==='end')move(1,true)
 })
@@ -464,7 +518,13 @@ export function toggle(){
  else audio.pause()
 }
 export function volume(n){audio.volume=n/100;send('vol',n);save({volume:n})}
-export function seek(n){if(view.loaded){if(view.widget)send('seek',n);else audio.currentTime=n}tick(n);api.position(n)}
+export function seek(n){
+ if(view.loaded){
+  if(view.widget){widgetSample=0;send('seek',n)}
+  else audio.currentTime=n
+ }
+ tick(n,true)
+}
 export function nextTrack(track){
  if(!cur())return start([track],false)
  if(track.id===cur().id)return
