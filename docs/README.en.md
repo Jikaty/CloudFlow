@@ -4,7 +4,7 @@
 
 [About CloudFlow](../README.en.md) · [User guide](guide.en.md) · [Build](#build) · [Code map](#code-map) · [Tests](#tests) · [License](../LICENSE)
 
-This guide covers **1.1.1 for Windows x64**. To follow the startup process, start with [main.ts](../main.ts), then read [preload.cjs](../preload.cjs) and [player.ts](../player.ts). To work on a particular screen, use the [code map](#code-map).
+This guide covers **1.1.2 for Windows x64**. To follow the startup process, start with [main.ts](../main.ts), then read [preload.cjs](../preload.cjs) and [player.ts](../player.ts). To work on a particular screen, use the [code map](#code-map).
 
 > [PolyForm Noncommercial 1.0.0](../LICENSE) lets you study, change, build and distribute your own versions of CloudFlow for noncommercial purposes. When sharing the software, include the terms or a link to them and all lines marked `Required Notice:`.
 
@@ -123,7 +123,7 @@ Local tracks usually have a UUID. SoundCloud tracks use a normalized URL as thei
 
 ### Player and files
 
-- `start` builds the queue, `play` picks the source and `move` skips to the next available track in either direction. `toggleShuffle` keeps the current position and shuffles only the remaining tracks. Picking a song from a list with shuffle on puts its ID first. `cycleRepeat` follows `off → all → one → off`.
+- `start` builds the queue, `play` picks the source and `move` skips to the next available track in either direction. `toggleShuffle` keeps the current position and shuffles only the remaining tracks. Picking a song from a list with shuffle on puts its ID first. `toggleRepeat` switches track repeat between `one` and `off`.
 - `mix` removes duplicates. Random mode uses the Fisher–Yates shuffle. Smart mode weighs each track by play count and time since the last play.
 - HTML Audio reads local audio from `flow://home/audio/<id>`. The function `copies.resolve` checks for a separate copy first, then the original file. Online playback uses the isolated `flow://bridge` frame and the [SoundCloud Widget API](https://developers.soundcloud.com/docs/api/html5-widget). The parent checks the message origin and the sending window.
 - Folder scans run about every 12 seconds when there are paths to check. Automatic linking requires a unique artist and title match. If both lengths are known, the difference can be up to three seconds.
@@ -159,7 +159,7 @@ CloudFlow passes manual HTTP, SOCKS5 and direct settings to yt-dlp. In system mo
 
 ## Tests
 
-The [npm test script](../package.json) runs Node tests without building Electron. Build the EXE before UI tests. The scripts expect `../bundle0120/CloudFlow.exe` even though the app version is 1.1.1.
+The [npm test script](../package.json) runs Node tests without building Electron. Build the EXE before UI tests. The scripts expect `../bundle0120/CloudFlow.exe` even though the app version is 1.1.2.
 
 ```powershell
 npm.cmd test
@@ -203,14 +203,14 @@ Install NSIS 3 and add `makensis.exe` to the current shell's PATH. [setup.nsi](.
 New-Item -ItemType Directory -Force -Path ..\..\outputs | Out-Null
 Copy-Item .\setup.nsi ..\setup.nsi
 makensis.exe ..\setup.nsi
-Get-FileHash ..\..\outputs\CloudFlow-1.1.1-Setup.exe -Algorithm SHA256
+Get-FileHash ..\..\outputs\CloudFlow-1.1.2-Setup.exe -Algorithm SHA256
 ```
 
 For a ZIP, use `tar.exe` on recent versions of Windows. The archive will contain the `bundle0120` folder.
 
 ```powershell
-tar.exe -a -cf ..\..\outputs\CloudFlow-1.1.1-win-x64.zip -C .. bundle0120
-Get-FileHash ..\..\outputs\CloudFlow-1.1.1-win-x64.zip -Algorithm SHA256
+tar.exe -a -cf ..\..\outputs\CloudFlow-1.1.2-win-x64.zip -C .. bundle0120
+Get-FileHash ..\..\outputs\CloudFlow-1.1.2-win-x64.zip -Algorithm SHA256
 ```
 
 ### Before a release

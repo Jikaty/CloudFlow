@@ -25,7 +25,7 @@ export function save(props={}){
 export async function init(){
  let {state,settings}=await api.read()
  Object.assign(s,state);map=new Map(s.tracks.map(t=>[t.id,t]))
- if(!['off','all','one'].includes(s.repeat))s.repeat='off'
+ if(s.repeat!=='off'&&s.repeat!=='one')save({repeat:'off'})
  if(typeof s.shuffle!=='boolean')s.shuffle=false
  if(!Array.isArray(s.sourceOrder))s.sourceOrder=[]
  audio.volume=s.volume/100
@@ -440,13 +440,7 @@ export function start(rows=s.tracks,shuffle=true,index=0){
 }
 const playable=t=>!!t&&(disk(t)||!!t.url&&!offline())
 export function* neighbours(direction){
- const length=s.queue.length
- for(let step=1;step<length;step++){
-  let index=s.index+direction*step
-  if(index<0||index>=length){
-   if(s.repeat!=='all')break
-   index=(index+length)%length
-  }
+ for(let index=s.index+direction;index>=0&&index<s.queue.length;index+=direction){
   if(playable(map.get(s.queue[index])))yield index
  }
 }
@@ -455,12 +449,11 @@ export function move(d,auto=false){
  if(auto&&s.repeat==='one'&&playable(cur()))return play(s.index)
  const next=neighbours(d).next().value
  if(next!==undefined)return play(next)
- if(s.repeat==='all'&&playable(cur()))return play(s.index)
  if(!auto)return note('Больше нет доступных треков в этом направлении')
  stop();save({pos:0,queue:[],index:0});note('Очередь закончилась')
 }
-export function cycleRepeat(){
- save({repeat:s.repeat==='off'?'all':s.repeat==='all'?'one':'off'})
+export function toggleRepeat(){
+ save({repeat:s.repeat==='one'?'off':'one'})
 }
 
 export function toggle(){

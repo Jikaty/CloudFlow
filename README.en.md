@@ -2,7 +2,7 @@
 
 [Русский](README.md) | **English**
 
-**Music library for Windows x64** · 1.1.1 · Russian interface
+**Music library for Windows x64** · 1.1.2 · Russian interface
 
 Play a song from your computer and a track from your SoundCloud likes in the same queue. If you have a local copy, CloudFlow plays it first. Close the app halfway through a song and press ▶ next time to pick up where you left off.
 
@@ -14,12 +14,12 @@ Play a song from your computer and a track from your SoundCloud likes in the sam
 
 ## Install
 
-[Download CloudFlow 1.1.1 for Windows x64](https://github.com/Jikaty/CloudFlow/releases/tag/v1.1.1). Choose the installer or the ZIP archive.
+[Download CloudFlow 1.1.2 for Windows x64](https://github.com/Jikaty/CloudFlow/releases/tag/v1.1.2). Choose the installer or the ZIP archive.
 
 | File | How to start |
 | --- | --- |
-| `CloudFlow-1.1.1-Setup.exe` | Close the previous version and run the installer. It adds shortcuts to your desktop and Start menu. To update, choose the same install folder. |
-| `CloudFlow-1.1.1-win-x64.zip` | Extract the whole archive and run `CloudFlow.exe` from that folder. Keep the other files next to the EXE. |
+| `CloudFlow-1.1.2-Setup.exe` | Close the previous version and run the installer. It adds shortcuts to your desktop and Start menu. To update, choose the same install folder. |
+| `CloudFlow-1.1.2-win-x64.zip` | Extract the whole archive and run `CloudFlow.exe` from that folder. Keep the other files next to the EXE. |
 
 The installer is unsigned. Both builds run without a separate Node.js installation and share the same Windows user profile. If you unpack the ZIP on a USB drive, your library stays on the computer.
 
@@ -45,7 +45,7 @@ Open **Главная → Все треки** (Home → All tracks) to see your 
 | --- | --- |
 | Crossed arrows | Shuffle upcoming songs while the current song keeps playing. Click again to restore the original order. If the queue is empty, start a mix. |
 | Previous, pause, next | Change tracks, pause or resume. Drag the bar above the player to jump to a different part of a song. |
-| Arrows in a loop | Click once to repeat the queue, twice to repeat the song and a third time to turn repeat off. Hover to check the mode. |
+| Arrows in a loop | Click once to repeat the current track. Click again to turn repeat off. |
 | Heart | Like or unlike the current track. |
 | List with a number | Open the queue. The count includes the current song. Move, remove or shuffle upcoming songs. |
 | Speaker | Mute or restore the previous volume. Use the slider next to it to adjust the volume. |

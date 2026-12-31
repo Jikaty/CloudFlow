@@ -3,7 +3,7 @@ import {ApiSettings,Availability,Explore,discover,activeDownload,downloadLabel} 
 import {Compass,Radio} from 'lucide-react'
 import {Duration,preloadDuration,usePlayerLength} from './Duration'
 import {ListPlus,Download,Ellipsis} from 'lucide-react'
-import {nextTrack,cycleRepeat,neighbours} from './player'
+import {nextTrack,toggleRepeat,neighbours} from './player'
 import {disk} from './library.mjs'
 import {WifiOff,HardDrive,FileX} from 'lucide-react'
 import {likedDownloads,recoverDownloads,stopLikedDownloads,copyLikes,stopCopies,scan,folder,refreshLikes,switchOffline,offline,startDownload,cancelDownload,chooseDownloadDir} from './player'
@@ -302,7 +302,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 1.1.1 · Windows x64</p></div>
+ <p>CloudFlow 1.1.2 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
@@ -410,7 +410,7 @@ function useQueuePreload(){
    }
   },60)
   return ()=>{clearTimeout(timer);for(const cancel of cleanups)cancel()}
- },[s.queue,s.index,s.repeat,s.tracks,localOnly])
+ },[s.queue,s.index,s.tracks,localOnly])
 }
 function Player(){
  useQueuePreload()
@@ -418,8 +418,7 @@ function Player(){
  const length=usePlayerLength(t,v.duration)
  const lastVolume=useRef(s.volume||65)
  useEffect(()=>{if(s.volume)lastVolume.current=s.volume},[s.volume])
- const repeat=s.repeat||'off'
- const repeatTip=repeat==='off'?'Повтор: выключен':repeat==='all'?'Повтор очереди':'Повтор трека'
+ const repeat=s.repeat==='one'
  return <footer>
   <div className="progress"><Range label="Позиция" value={s.pos} max={length} fn={seek}/></div>
   <div className="track"><Info t={t} player/></div>
@@ -428,7 +427,7 @@ function Player(){
    <Btn i={SkipBack} tip="Назад" disabled={!t} fill fn={()=>move(-1)}/>
    <Btn i={v.playing?Pause:Play} size={23} cls="round" fill tip={v.playing?'Пауза':'Слушать'} fn={toggle}/>
    <Btn i={SkipForward} tip="Далее" disabled={!t} fill fn={()=>move(1)}/>
-   <Btn i={Repeat} tip={repeatTip} pressed={repeat!=='off'} active={repeat!=='off'} fn={cycleRepeat}/>
+   <Btn i={Repeat} tip={repeat?'Повтор трека':'Повтор: выключен'} pressed={repeat} active={repeat} fn={toggleRepeat}/>
    <Btn i={Heart} tip={yes?'Убрать из лайков':'Нравится'} disabled={!t} pressed={yes} fn={()=>like(t.id)} active={yes} fill={yes}/>
   </div>
   <div className="right">

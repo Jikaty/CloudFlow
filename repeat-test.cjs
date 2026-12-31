@@ -28,32 +28,24 @@ const waitState=async(test,timeout=12000)=>{
  }
 }
 const playing=()=>page.waitForFunction(()=>!!document.querySelector('footer button[aria-label="Пауза"]'),null,{timeout:8000})
-const queue=()=>waitState(st=>st.queue.length===3)
-// Queue loop: last track automatically wraps to the first one
+// An older profile with queue repeat must resume with repeat disabled.
+await page.evaluate(async()=>{
+ const {state}=await window.flow.read()
+ await window.flow.save({...state,repeat:'all'})
+})
+await page.reload()
+await control('Повтор: выключен').waitFor()
+await waitState(st=>st.repeat==='off'&&st.tracks.length===3)
+await btn('Все треки')
 await click('Повтор: выключен')
-await control('Повтор очереди').waitFor()
+await control('Повтор трека').waitFor()
 await page.locator('.row .track').first().click()
 await playing()
-await waitState(st=>st.index===0&&st.queue.length===3)
-const seq=[0]
-let prev=0
-const until=Date.now()+12000
-while(seq.length<4){
- const st=await state()
- assert.equal(st.queue.length,3)
- assert.equal(st.repeat,'all')
- if(st.index!==prev){seq.push(st.index);prev=st.index}
- if(Date.now()>until)throw new Error('Queue did not wrap: '+JSON.stringify(seq))
- await new Promise(r=>setTimeout(r,70))
-}
-assert.deepEqual(seq.slice(0,4),[0,1,2,0])
 // Track loop: current track restarts without advancing
-await click('Повтор очереди')
-await control('Повтор трека').waitFor()
 const icon=await control('Повтор трека').locator('svg').getAttribute('class')
 assert.match(icon,/lucide-repeat\b/)
 assert.doesNotMatch(icon,/repeat-1/)
-const one=await waitState(st=>st.repeat==='one'&&st.index===0)
+const one=await waitState(st=>st.repeat==='one'&&st.index===0&&st.queue.length===3&&st.history[st.queue[0]]?.count)
 const id=one.queue[0],count=one.history[id].count
 const again=await waitState(st=>st.repeat==='one'&&st.index===0&&st.queue.length===3&&(st.history[id]?.count||0)>=count+2)
 assert.equal(again.queue[0],id)
@@ -64,6 +56,6 @@ await waitState(st=>st.repeat==='off')
 const ended=await waitState(st=>st.repeat==='off'&&st.queue.length===0&&st.index===0)
 assert.equal(ended.queue.length,0)
 await page.locator('.notice').getByText('Очередь закончилась').waitFor({timeout:4000})
-console.log('Repeat modes: queue loop, track loop, off at queue end PASS')
+console.log('Legacy repeat migration, track loop and stop at queue end PASS')
 }finally{await app.close()}
 })().catch(err=>{console.error(err);process.exit(1)})
