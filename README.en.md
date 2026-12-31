@@ -2,7 +2,7 @@
 
 [Русский](README.md) | **English**
 
-**Music library for Windows x64** · 1.1.0 · Russian interface
+**Music library for Windows x64** · 1.1.1 · Russian interface
 
 Play a song from your computer and a track from your SoundCloud likes in the same queue. If you have a local copy, CloudFlow plays it first. Close the app halfway through a song and press ▶ next time to pick up where you left off.
 
@@ -14,12 +14,12 @@ Play a song from your computer and a track from your SoundCloud likes in the sam
 
 ## Install
 
-[Download CloudFlow 1.1.0 for Windows x64](https://github.com/Jikaty/CloudFlow/releases/tag/v1.1.0). Choose the installer or the ZIP archive.
+[Download CloudFlow 1.1.1 for Windows x64](https://github.com/Jikaty/CloudFlow/releases/tag/v1.1.1). Choose the installer or the ZIP archive.
 
 | File | How to start |
 | --- | --- |
-| `CloudFlow-1.1.0-Setup.exe` | Close the previous version and run the installer. It adds shortcuts to your desktop and Start menu. To update, choose the same install folder. |
-| `CloudFlow-1.1.0-win-x64.zip` | Extract the whole archive and run `CloudFlow.exe` from that folder. Keep the other files next to the EXE. |
+| `CloudFlow-1.1.1-Setup.exe` | Close the previous version and run the installer. It adds shortcuts to your desktop and Start menu. To update, choose the same install folder. |
+| `CloudFlow-1.1.1-win-x64.zip` | Extract the whole archive and run `CloudFlow.exe` from that folder. Keep the other files next to the EXE. |
 
 The installer is unsigned. Both builds run without a separate Node.js installation and share the same Windows user profile. If you unpack the ZIP on a USB drive, your library stays on the computer.
 

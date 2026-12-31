@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {Artwork} from './CoverImage'
+import {Duration} from './Duration'
 import {Heart,ListPlus,Cloud,ExternalLink,ArrowLeft,Radio,Shuffle,ChevronRight,Music2,Download,X} from 'lucide-react'
 import {s,view as v,api,map,save,update,task,note,go,like,start,offline,checks,cancelChecks,inspectLikes,keepTrack,refreshLikes,startDownload,cancelDownload} from './player'
 import {uniqueTracks} from './catalog.mjs'
@@ -169,7 +170,7 @@ export function Explore({clock}){
       <button className="track" title="Открыть в SoundCloud" onClick={()=>task(()=>api.open(t.url))}><div className="cover"><ExternalLink size={17}/>{t.art&&<Artwork key={t.art} temporary src={'flow://home/art?url='+encodeURIComponent(t.art)}/>}</div><div className="info"><strong>{t.title}</strong><span>{t.artist} · SoundCloud{t.preview?' · Фрагмент':''}{t.genre?' · '+t.genre:''}</span></div></button>
       {!(map.get(t.id)&&disk(map.get(t.id)))&&<DownloadButton url={t.url} track={t}/>}
       {t.downloadable===true&&<button className="icon" title="Загрузка на сайте ↗" aria-label="Открыть страницу загрузки на сайте" onClick={()=>task(()=>api.open(t.url))}><ExternalLink size={17}/></button>}
-      <time>{t.duration?clock(t.duration):'—'}</time>
+      <Duration track={t} clock={clock}/>
       <button className="icon" title="Найти похожие" aria-label="Найти похожие" onClick={()=>related(t)}><Radio size={18}/></button>
       <button className="icon" title="Добавить в плейлист" aria-label="Добавить в плейлист" onClick={()=>{keepTrack(t);update({dialog:'Добавить в плейлист',addId:t.id})}}><ListPlus size={19}/></button>
       <button className={'icon '+(yes?'active':'')} aria-label={yes?'Снять отметку':'Нравится'} disabled={v.busy} onClick={()=>task(async()=>{keepTrack(t);await like(t.id)})}><Heart size={18} fill={yes?'currentColor':'none'}/></button>

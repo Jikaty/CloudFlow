@@ -1,9 +1,9 @@
-import {Artwork,coverSource,useQueueArtwork} from './CoverImage'
+import {Artwork,coverSource,preloadArtwork} from './CoverImage'
 import {ApiSettings,Availability,Explore,discover,activeDownload,downloadLabel} from './Explore'
 import {Compass,Radio} from 'lucide-react'
-import {Duration,usePlayerLength} from './Duration'
+import {Duration,preloadDuration,usePlayerLength} from './Duration'
 import {ListPlus,Download,Ellipsis} from 'lucide-react'
-import {nextTrack,cycleRepeat} from './player'
+import {nextTrack,cycleRepeat,neighbours} from './player'
 import {disk} from './library.mjs'
 import {WifiOff,HardDrive,FileX} from 'lucide-react'
 import {likedDownloads,recoverDownloads,stopLikedDownloads,copyLikes,stopCopies,scan,folder,refreshLikes,switchOffline,offline,startDownload,cancelDownload,chooseDownloadDir} from './player'
@@ -302,7 +302,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 1.1.0 · Windows x64</p></div>
+ <p>CloudFlow 1.1.1 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
@@ -393,8 +393,27 @@ function Dialog(){
 function Range({value,max,fn,label}){
  return <input type="range" aria-label={label} style={{'--value':100*value/(max||1)+'%'}} min="0" max={max||1} disabled={!max} value={Math.min(max||1,value)} onChange={e=>fn(+e.target.value)}/>
 }
+function useQueuePreload(){
+ const localOnly=offline()
+ useEffect(()=>{
+  if(!s.queue[s.index])return
+  const forward=neighbours(1)
+  const indices=[forward.next().value,neighbours(-1).next().value,forward.next().value]
+  const cleanups=[]
+  const timer=setTimeout(()=>{
+   for(const index of new Set(indices)){
+    if(index===undefined)continue
+    const track=map.get(s.queue[index])
+    preloadArtwork(track,localOnly)
+    const cancel=preloadDuration(track)
+    if(cancel)cleanups.push(cancel)
+   }
+  },60)
+  return ()=>{clearTimeout(timer);for(const cancel of cleanups)cancel()}
+ },[s.queue,s.index,s.repeat,s.tracks,localOnly])
+}
 function Player(){
- useQueueArtwork()
+ useQueuePreload()
  const t=cur(),yes=!!t&&s.likes.includes(t.id)
  const length=usePlayerLength(t,v.duration)
  const lastVolume=useRef(s.volume||65)

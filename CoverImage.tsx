@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {disk} from './library.mjs'
-import {map,neighbours,offline,s} from './player'
+import {offline} from './player'
 
 // Keep decoded thumbnails available when a virtual row remounts or becomes current.
 const ready=new Map(),pending=new Map()
@@ -81,18 +81,7 @@ export function Artwork({src,player=false,temporary=false}){
  return <img ref={ref} alt="" src={image?.src} hidden={image===null}/>
 }
 
-export function useQueueArtwork(){
- const localOnly=offline()
- useEffect(()=>{
-  if(!s.queue[s.index])return
-  const forward=neighbours(1)
-  const indices=[forward.next().value,neighbours(-1).next().value,forward.next().value]
-  const timer=setTimeout(()=>{
-   for(const index of new Set(indices)){
-    const src=coverSource(map.get(s.queue[index]))
-    if(src)load(src,localOnly)
-   }
-  },60)
-  return ()=>clearTimeout(timer)
- },[s.queue,s.index,s.repeat,s.tracks,localOnly])
+export function preloadArtwork(track,localOnly){
+ const src=coverSource(track)
+ if(src)load(src,localOnly)
 }

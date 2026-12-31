@@ -4,7 +4,7 @@
 
 [О приложении](../README.md) · [Руководство пользователя](guide.md) · [Сборка](#сборка) · [Карта кода](#карта-кода) · [Тесты](#тесты) · [Лицензия](../LICENSE)
 
-Здесь описана версия **1.1.0 для Windows x64**. Чтобы разобраться в обычном запуске, начни с [main.ts](../main.ts), затем открой [preload.cjs](../preload.cjs) и [player.ts](../player.ts). Для изменения конкретного экрана удобнее начать с [карты кода](#карта-кода).
+Здесь описана версия **1.1.1 для Windows x64**. Чтобы разобраться в обычном запуске, начни с [main.ts](../main.ts), затем открой [preload.cjs](../preload.cjs) и [player.ts](../player.ts). Для изменения конкретного экрана удобнее начать с [карты кода](#карта-кода).
 
 > [PolyForm Noncommercial 1.0.0](../LICENSE) разрешает изучать и изменять CloudFlow, собирать и распространять свои версии в некоммерческих целях. При распространении передай получателям условия лицензии или ссылку на них и все уведомления с пометкой `Required Notice:`.
 
@@ -159,7 +159,7 @@ $profileDir = Join-Path $env:TEMP ("CloudFlow-dev-" + [guid]::NewGuid())
 
 ## Тесты
 
-[Скрипт npm test](../package.json) запускает тесты Node без сборки Electron. Для проверок интерфейса сначала собери EXE. Скрипты ожидают именно путь `../bundle0120/CloudFlow.exe`, хотя версия приложения уже 1.1.0.
+[Скрипт npm test](../package.json) запускает тесты Node без сборки Electron. Для проверок интерфейса сначала собери EXE. Скрипты ожидают именно путь `../bundle0120/CloudFlow.exe`, хотя версия приложения уже 1.1.1.
 
 ```powershell
 npm.cmd test
@@ -203,14 +203,14 @@ Get-Content .\app\package.json
 New-Item -ItemType Directory -Force -Path ..\..\outputs | Out-Null
 Copy-Item .\setup.nsi ..\setup.nsi
 makensis.exe ..\setup.nsi
-Get-FileHash ..\..\outputs\CloudFlow-1.1.0-Setup.exe -Algorithm SHA256
+Get-FileHash ..\..\outputs\CloudFlow-1.1.1-Setup.exe -Algorithm SHA256
 ```
 
 Для ZIP можно использовать встроенный в современные версии Windows `tar.exe`. Следующая команда создаёт архив с папкой `bundle0120` внутри.
 
 ```powershell
-tar.exe -a -cf ..\..\outputs\CloudFlow-1.1.0-win-x64.zip -C .. bundle0120
-Get-FileHash ..\..\outputs\CloudFlow-1.1.0-win-x64.zip -Algorithm SHA256
+tar.exe -a -cf ..\..\outputs\CloudFlow-1.1.1-win-x64.zip -C .. bundle0120
+Get-FileHash ..\..\outputs\CloudFlow-1.1.1-win-x64.zip -Algorithm SHA256
 ```
 
 ### Перед выпуском
