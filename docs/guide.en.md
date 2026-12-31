@@ -4,7 +4,7 @@
 
 [Get started](../README.en.md) · [Developer guide](README.en.md) · [License](../LICENSE)
 
-This guide covers CloudFlow 1.2 for Windows x64. Check your version at the bottom of **Настройки** (Settings). If your screen looks different, check which `CloudFlow.exe` you opened. The Start menu shortcut runs the installed version. The EXE inside the extracted ZIP runs the version in that folder.
+This guide covers CloudFlow 1.2.0 for Windows x64. Check your version at the bottom of **Настройки** (Settings). If your screen looks different, check which `CloudFlow.exe` you opened. The Start menu shortcut runs the installed version. The EXE inside the extracted ZIP runs the version in that folder.
 
 ## Get ready for a trip
 
