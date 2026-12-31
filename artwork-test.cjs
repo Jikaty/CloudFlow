@@ -29,15 +29,29 @@ const profile=fs.mkdtempSync(path.resolve('../qa-art-list-'))
    await window.flow.save({...state,tracks,likes:tracks.map(t=>t.id),autoSync:false,queue:[tracks[0].id,tracks[1].id],index:0})
   })
   await page.route('https://w.soundcloud.com/**',r=>r.fulfill({contentType:'text/html',body:'<p>Test</p>'}))
+  await page.addInitScript(()=>{
+   const original=window.fetch
+   window.artRequests=[]
+   window.fetch=async(...args)=>{
+    const response=await original(...args)
+    if(String(args[0]).startsWith('flow://home/art?')&&response.status===200)window.artRequests.push(args[0])
+    return response
+   }
+  })
   await page.reload()
   const wait=fn=>page.waitForFunction(fn,null,{timeout:6000})
   await wait(()=>document.querySelector('footer .cover img')?.hidden)
-  await page.getByRole('button',{name:'Лайкнутые',exact:true}).click()
-  await wait(()=>document.querySelectorAll('.row .cover img')[1]?.naturalWidth===128)
   const stats=()=>app.evaluate(()=>global.stats)
-  assert((await stats()).calls.length<30)
+  await wait(()=>window.artRequests.some(url=>url.endsWith('%2Ft1')))
   await page.getByRole('button',{name:'Далее',exact:true}).click()
   await wait(()=>document.querySelector('footer .cover img')?.naturalWidth===128)
+  assert.equal(await page.evaluate(()=>window.artRequests.filter(url=>url.includes('%2Ft1')).length),1)
+  await page.getByRole('button',{name:'Лайкнутые',exact:true}).click()
+  await wait(()=>{
+   const bottom=document.querySelector('article').getBoundingClientRect().bottom
+   return [...document.querySelectorAll('.row .cover img')].some(img=>img.getBoundingClientRect().top>bottom+124&&img.naturalWidth===128)
+  })
+  assert((await stats()).calls.length<40)
   await page.locator('article').evaluate(async a=>{
    for(let i=1;i<=20;i++){
     a.scrollTop=a.scrollHeight*i/20

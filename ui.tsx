@@ -1,3 +1,4 @@
+import {Artwork,coverSource,useQueueArtwork} from './CoverImage'
 import {ApiSettings,Availability,Explore,discover,activeDownload,downloadLabel} from './Explore'
 import {Compass,Radio} from 'lucide-react'
 import {Duration,usePlayerLength} from './Duration'
@@ -50,28 +51,10 @@ function Dashboard(){
  {Object.keys(s.history).length?<Rows rows={historyRows().slice(0,5)}/>:<div className="hint"><History size={22}/>Здесь появятся прослушанные треки</div>}</>
 }
 function historyRows(){return Object.keys(s.history).sort((a,b)=>s.history[b].last-s.history[a].last).map(id=>map.get(id)).filter(Boolean)}
-function Artwork({src,player}){
- const ref=useRef(null)
- useEffect(()=>{
-   const img=ref.current
-   if(player){img.src=src;return}
-   // Skip rows that scroll past before the list settles.
-   let timer
-   const observer=new IntersectionObserver(([entry])=>{
-     clearTimeout(timer)
-     if(entry.isIntersecting)timer=setTimeout(()=>{observer.disconnect();img.src=src},120)
-   },{rootMargin:'80px'})
-   observer.observe(img)
-   return ()=>{observer.disconnect();clearTimeout(timer)}
- },[src,player])
- return <img ref={ref} alt="" decoding="async" onError={e=>e.currentTarget.hidden=true}/>
-}
 function Cover({t,player}){
  const I=t?(t.url?Cloud:Music2):Disc3
- const local=disk(t)&&t.cover
- const src=local?'flow://home/cover/'+(t.localId||t.id):t?.url?
-   'flow://home/art?url='+encodeURIComponent(t.url)+(offline()?'&offline=1':'')+(player?'&player=1':''):''
- return <div className="cover" style={t?{background:'linear-gradient(130deg,hsl('+(t.title.length*33%360)+' 55% 52%),#272434)'}:{}}><I size={22}/>{src&&<Artwork key={src} src={src} player={player||local}/>}</div>
+ const src=coverSource(t)
+ return <div className="cover" style={t?{background:'linear-gradient(130deg,hsl('+(t.title.length*33%360)+' 55% 52%),#272434)'}:{}}><I size={22}/>{src&&<Artwork key={src} src={src} player={player}/>}</div>
 }
 function Info({t,player=false}){
  return <><Cover t={t} player={player}/><div className="info"><strong>{t?.title||'Ничего не играет'}</strong><span>{t?.artist||'CloudFlow'}</span></div></>
@@ -319,7 +302,7 @@ function Settings(){
  try{mark(await api.check())}catch{mark('Настройки сохранены. Не удалось завершить проверку.')}
  })}><Globe size={18}/>Сохранить и проверить</button></div><p style={{whiteSpace:'pre-line',userSelect:'text'}}>{status}</p>
  <h2>Управление</h2><p>Пробел — пауза · Ctrl + ← / → — переключить трек · Ctrl + F — поиск · Ctrl + S — новый микс</p>
- <p>CloudFlow 1.0.0 · Windows x64</p></div>
+ <p>CloudFlow 1.1.0 · Windows x64</p></div>
 }
 function WebAccount({compact=false}){
  const [account,setAccount]=useState({configured:false,connected:false})
@@ -411,6 +394,7 @@ function Range({value,max,fn,label}){
  return <input type="range" aria-label={label} style={{'--value':100*value/(max||1)+'%'}} min="0" max={max||1} disabled={!max} value={Math.min(max||1,value)} onChange={e=>fn(+e.target.value)}/>
 }
 function Player(){
+ useQueueArtwork()
  const t=cur(),yes=!!t&&s.likes.includes(t.id)
  const length=usePlayerLength(t,v.duration)
  const lastVolume=useRef(s.volume||65)

@@ -438,19 +438,24 @@ export function start(rows=s.tracks,shuffle=true,index=0){
  save({shuffle:mixed,sourceOrder:mixed?ids:[],queue})
  play(mixed?0:ids.indexOf(chosen.id))
 }
+const playable=t=>!!t&&(disk(t)||!!t.url&&!offline())
+export function* neighbours(direction){
+ const length=s.queue.length
+ for(let step=1;step<length;step++){
+  let index=s.index+direction*step
+  if(index<0||index>=length){
+   if(s.repeat!=='all')break
+   index=(index+length)%length
+  }
+  if(playable(map.get(s.queue[index])))yield index
+ }
+}
 export function move(d,auto=false){
  if(!cur())return
- const playable=t=>!!t&&(disk(t)||!!t.url&&!offline())
  if(auto&&s.repeat==='one'&&playable(cur()))return play(s.index)
- for(let i=s.index+d;i>=0&&i<s.queue.length;i+=d){
-  if(playable(map.get(s.queue[i])))return play(i)
- }
- if(s.repeat==='all'){
-  for(let n=0;n<s.queue.length;n++){
-   const i=d>0?n:s.queue.length-1-n
-   if(playable(map.get(s.queue[i])))return play(i)
-  }
- }
+ const next=neighbours(d).next().value
+ if(next!==undefined)return play(next)
+ if(s.repeat==='all'&&playable(cur()))return play(s.index)
  if(!auto)return note('Больше нет доступных треков в этом направлении')
  stop();save({pos:0,queue:[],index:0});note('Очередь закончилась')
 }

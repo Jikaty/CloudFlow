@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react'
+import {Artwork} from './CoverImage'
 import {Heart,ListPlus,Cloud,ExternalLink,ArrowLeft,Radio,Shuffle,ChevronRight,Music2,Download,X} from 'lucide-react'
 import {s,view as v,api,map,save,update,task,note,go,like,start,offline,checks,cancelChecks,inspectLikes,keepTrack,refreshLikes,startDownload,cancelDownload} from './player'
 import {uniqueTracks} from './catalog.mjs'
@@ -165,7 +166,7 @@ export function Explore({clock}){
      if(t.kind)return <button className="scLine" key={t.urn} onClick={()=>load({kind:t.kind==='users'?'artist':'list',urn:t.urn},t.title)}><Cloud size={19}/><div className="info"><strong>{t.title}</strong><span>{t.artist} · SoundCloud</span></div><ChevronRight size={18}/></button>
      const yes=s.likes.includes(t.id)
      return <div key={t.id} className="scLine">
-      <button className="track" title="Открыть в SoundCloud" onClick={()=>task(()=>api.open(t.url))}><div className="cover"><ExternalLink size={17}/>{t.art&&<img loading="lazy" decoding="async" alt="" src={'flow://home/art?url='+encodeURIComponent(t.art)} onError={e=>e.currentTarget.hidden=true}/>}</div><div className="info"><strong>{t.title}</strong><span>{t.artist} · SoundCloud{t.preview?' · Фрагмент':''}{t.genre?' · '+t.genre:''}</span></div></button>
+      <button className="track" title="Открыть в SoundCloud" onClick={()=>task(()=>api.open(t.url))}><div className="cover"><ExternalLink size={17}/>{t.art&&<Artwork key={t.art} temporary src={'flow://home/art?url='+encodeURIComponent(t.art)}/>}</div><div className="info"><strong>{t.title}</strong><span>{t.artist} · SoundCloud{t.preview?' · Фрагмент':''}{t.genre?' · '+t.genre:''}</span></div></button>
       {!(map.get(t.id)&&disk(map.get(t.id)))&&<DownloadButton url={t.url} track={t}/>}
       {t.downloadable===true&&<button className="icon" title="Загрузка на сайте ↗" aria-label="Открыть страницу загрузки на сайте" onClick={()=>task(()=>api.open(t.url))}><ExternalLink size={17}/></button>}
       <time>{t.duration?clock(t.duration):'—'}</time>
